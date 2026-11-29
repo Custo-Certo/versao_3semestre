@@ -3,29 +3,56 @@ CUSTO CERTO - App desktop para Windows
 
 Nao precisa instalar Java nem Maven: o programa ja traz tudo.
 
-1. Extraia o zip numa pasta (por exemplo C:\Custo Certo).
 
-2. Na pasta "Custo Certo", copie "config.properties.example" para
-   "config.properties" e preencha a conexao com o banco:
+==== CASO 1: voce recebeu o pacote "Custo-Certo-Windows-PRONTO.zip" ====
 
-     Usando o servidor do grupo (PC do Lucas, na rede AndroidAP):
-       db.host=10.108.212.250
-       db.usuario=custocerto
-       db.senha=  (peca ao Lucas)
-       balanca.url=http://10.108.212.250:3000/balanca
+Ja vem configurado para o servidor do grupo. E so:
 
-     Usando o MySQL do seu proprio PC:
-       db.host=localhost
-       db.usuario=root
-       db.senha=  (a senha do seu MySQL)
+  1. Extraia o zip numa pasta (por exemplo C:\Custo Certo).
+  2. Entre na pasta "Custo Certo" e de DUPLO CLIQUE em "Custo Certo.exe".
+     (Esteja na mesma rede Wi-Fi do servidor - o PC do Lucas.)
+  3. Entre com uma das contas de teste abaixo.
 
-3. De duplo clique em "Custo Certo.exe".
-   Para fixar na barra de tarefas: botao direito no .exe -> Mostrar mais
-   opcoes -> Fixar na barra de tarefas.
+Nao precisa editar nada. Se quiser, fixe na barra de tarefas: botao direito
+no "Custo Certo.exe" -> Mostrar mais opcoes -> Fixar na barra de tarefas.
 
-Contas de teste:
+
+==== CASO 2: voce recebeu o pacote "Custo-Certo-Windows.zip" (sem senha) ====
+
+Precisa preencher a conexao uma vez:
+
+  1. Extraia o zip numa pasta (por exemplo C:\Custo Certo).
+  2. Na pasta "Custo Certo", copie "config.properties.example" para
+     "config.properties" e preencha:
+
+       Usando o servidor do grupo (PC do Lucas, na rede da apresentacao):
+         db.host=10.108.212.250
+         db.usuario=custocerto
+         db.senha=        (peca ao Lucas)
+         balanca.url=http://10.108.212.250:3000/balanca
+
+       Usando o MySQL do seu proprio PC:
+         db.host=localhost
+         db.usuario=root
+         db.senha=        (a senha do seu MySQL)
+         balanca.url=http://localhost:3000/balanca
+
+  3. De duplo clique em "Custo Certo.exe".
+
+O "config.properties" precisa ficar na MESMA PASTA do "Custo Certo.exe".
+A linha "balanca.url" e o que faz a tela da Balanca mostrar o peso ao vivo.
+
+
+==== Contas de teste ====
+
   admin@custocerto.com.br     / admin123     (Administrador)
   denilson@letscoffee.com.br  / gestor123    (Gestor)
   marina@letscoffee.com.br    / operador123  (Operador)
 
-O config.properties precisa ficar na mesma pasta do .exe.
+
+==== Se nao abrir / nao conectar ====
+
+  - Confirme que este PC esta na mesma rede Wi-Fi do servidor.
+  - Confirme que o servidor esta ligado (MySQL + servidor Java) e que o IP
+    no config.properties e o IP atual do servidor naquela rede.
+  - A balanca so aparece se o "balanca.url" apontar para o servidor na porta 3000.

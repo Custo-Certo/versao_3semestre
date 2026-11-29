@@ -63,17 +63,38 @@ if errorlevel 1 (
 copy /y config.properties.example "%SAIDA%\%NOME%\" >nul
 copy /y empacotamento\LEIA-ME.txt "%SAIDA%\%NOME%\" >nul
 
-rem ----- 5. Compactar, sem a senha de ninguem -----
-echo   [3/3] Compactando...
+rem ----- 5. Pacote SEM senha (seguro para o GitHub Releases publico) -----
+echo   [3/4] Compactando o pacote sem senha...
 powershell -NoProfile -Command "Compress-Archive -Path '%SAIDA%\%NOME%' -DestinationPath '%SAIDA%\Custo-Certo-Windows.zip' -Force"
 
-rem A configuracao local entra so na copia desta maquina, depois do zip.
-if exist config.properties copy /y config.properties "%SAIDA%\%NOME%\" >nul
+rem ----- 6. Pacote PRONTO, ja configurado, para enviar ao grupo -----
+rem  Se existir um config.properties preenchido NESTA pasta (desktop\), geramos
+rem  um segundo zip com ele dentro: o colega so extrai e da duplo clique, sem
+rem  editar nada. ATENCAO: este zip contem a senha do banco -> envie direto ao
+rem  grupo (WhatsApp/Drive). NAO suba este no Releases de um repo publico.
+echo   [4/4] Montando o pacote PRONTO (ja configurado)...
+if exist config.properties (
+    echo   --- Config que vai EMBUTIDA no pacote PRONTO (confira o IP): ---
+    findstr /b /c:"db.host" /c:"db.usuario" /c:"balanca.url" config.properties
+    echo   ---------------------------------------------------------------
+    copy /y config.properties "%SAIDA%\%NOME%\" >nul
+    powershell -NoProfile -Command "Compress-Archive -Path '%SAIDA%\%NOME%' -DestinationPath '%SAIDA%\Custo-Certo-Windows-PRONTO.zip' -Force"
+    set "TEM_PRONTO=1"
+) else (
+    echo   [aviso] Nao achei um config.properties nesta pasta ^(desktop\^).
+    echo           Crie o config.properties preenchido ^(veja o LEIA-ME^) e rode
+    echo           de novo para gerar o pacote PRONTO, ja configurado.
+)
 
 echo.
-echo   Pronto:
-echo     %CD%\%SAIDA%\%NOME%\%NOME%.exe
-echo     %CD%\%SAIDA%\Custo-Certo-Windows.zip
+echo   ======================================================================
+echo   Pronto! Arquivos em:  %CD%\%SAIDA%
+echo   ----------------------------------------------------------------------
+echo     EXE desta maquina : %NOME%\%NOME%.exe   ^(ja configurado, teste aqui^)
+echo     Zip SEM senha     : Custo-Certo-Windows.zip  ^(ok para o Releases^)
+if defined TEM_PRONTO echo     Zip PRONTO/grupo  : Custo-Certo-Windows-PRONTO.zip
+if defined TEM_PRONTO echo                         ^(ja configurado - envie direto ao grupo, NAO ao Releases publico^)
+echo   ======================================================================
 
 :fim
 echo.

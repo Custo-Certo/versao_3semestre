@@ -128,7 +128,7 @@ sudo systemctl restart mysql
 ss -tlnp | grep 3306        # deve mostrar 0.0.0.0:3306
 
 # 2. Usuario de rede -- dentro de:  mysql -u root -p
-#   CREATE USER IF NOT EXISTS 'custocerto'@'%' IDENTIFIED WITH caching_sha2_password BY 'CustoCerto2026';
+#   CREATE USER IF NOT EXISTS 'custocerto'@'%' IDENTIFIED WITH caching_sha2_password BY 'SENHA_DO_BANCO';
 #   GRANT ALL PRIVILEGES ON custo_certo.* TO 'custocerto'@'%';
 #   FLUSH PRIVILEGES;
 
@@ -149,7 +149,7 @@ mysql -u custocerto -p -h IP_DO_SERVIDOR -e "SELECT COUNT(*) FROM custo_certo.in
    db.porta=3306
    db.nome=custo_certo
    db.usuario=custocerto
-   db.senha=CustoCerto2026
+   db.senha=SENHA_DO_BANCO
    db.parametros=useSSL=false&allowPublicKeyRetrieval=true&serverTimezone=America/Sao_Paulo&characterEncoding=UTF-8
    ```
 4. Rodar: `cd desktop && mvn javafx:run` (ou `./mvnw javafx:run`). A 1ª vez baixa o JavaFX.

@@ -148,12 +148,10 @@ public final class ConfiguracaoBanco {
     }
 
     /**
-     * Retorna o endereço do backend Node que recebe o peso da balança.
+     * Retorna o endereço base do servidor Java do projeto.
      *
-     * <p>É o único endereço HTTP usado pela aplicação. Ele existe porque o peso
-     * lido pelo ESP32 não é gravado no banco: fica em memória no backend e é
-     * retransmitido em tempo real. Todo o resto do sistema continua indo direto
-     * ao MySQL por JDBC.</p>
+     * <p>O peso lido pelo ESP32 não é gravado no banco: fica em memória no
+     * servidor. Todo o resto do sistema vai direto ao MySQL por JDBC.</p>
      *
      * @return a URL base da API, sem barra no final
      */
@@ -163,21 +161,17 @@ public final class ConfiguracaoBanco {
     }
 
     /**
-     * Retorna o endereco da balanca na rede.
+     * Retorna o endereço em que o servidor Java publica a leitura da balança.
      *
-     * <p>A balanca e um dispositivo de rede com API propria: responde
-     * {@code GET /peso} e {@code POST /tara}. Este aplicativo a consulta
-     * diretamente, sem passar por servidor nenhum.</p>
+     * <p>O servidor recebe o peso enviado pelo ESP32 e responde
+     * {@code GET /peso} e {@code POST /tara} abaixo deste endereço. Em rede, use
+     * o IP da máquina servidora, o mesmo do {@code db.host}:
+     * {@code http://<IP do servidor>:3000/balanca}.</p>
      *
-     * <p>O padrao usa o nome anunciado por mDNS, que dispensa decorar o IP.
-     * Nem toda rede repassa mDNS -- se o nome nao resolver, coloque o IP do
-     * aparelho em {@code balanca.url} no config.properties. O IP aparece no
-     * monitor serial do ESP32 e na pagina de status da propria balanca.</p>
-     *
-     * @return a URL base da balanca, sem barra no final
+     * @return a URL base da balança, sem barra no final
      */
     public static String getUrlBalanca() {
-        String url = valor("balanca.url", "http://custocerto-balanca.local");
+        String url = valor("balanca.url", "http://localhost:3000/balanca");
         return url.endsWith("/") ? url.substring(0, url.length() - 1) : url;
     }
 

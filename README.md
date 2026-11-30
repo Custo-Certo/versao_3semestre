@@ -192,10 +192,9 @@ O projeto segue o versionamento semântico (MAIOR.MENOR.CORREÇÃO).
 | `v2.0.0` | MAJOR | aplicação desktop e servidor em Java, no lugar da versão web |
 | `v2.1.0` | MINOR | exportação da tela Margem e Desperdício em CSV |
 | `v2.1.1` | PATCH | rodapé mostra a versão lida do `pom.xml` |
+| `v2.2.0` | MINOR | receita montada na tela Balança, pesagem de líquidos e pacote do executável já configurado |
 
-Depois da `v2.1.1`, e ainda sem tag, a `main` recebeu a receita montada na tela
-Balança e o pacote do executável já configurado. A tag `v1.0.0` permanece apenas
-como registro.
+A tag `v1.0.0` permanece apenas como registro.
 
 ---
 

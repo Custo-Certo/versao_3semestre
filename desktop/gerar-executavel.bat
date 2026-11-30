@@ -79,6 +79,7 @@ if exist config.properties (
     echo   ---------------------------------------------------------------
     copy /y config.properties "%SAIDA%\%NOME%\" >nul
     powershell -NoProfile -Command "Compress-Archive -Path '%SAIDA%\%NOME%' -DestinationPath '%SAIDA%\Custo-Certo-Windows-PRONTO.zip' -Force"
+    copy /y "%SAIDA%\Custo-Certo-Windows-PRONTO.zip" "%USERPROFILE%\Desktop\Custo Certo - App.zip" >nul
     set "TEM_PRONTO=1"
 ) else (
     echo   [aviso] Nao achei um config.properties nesta pasta ^(desktop\^).
@@ -94,6 +95,7 @@ echo     EXE desta maquina : %NOME%\%NOME%.exe   ^(ja configurado, teste aqui^)
 echo     Zip SEM senha     : Custo-Certo-Windows.zip  ^(ok para o Releases^)
 if defined TEM_PRONTO echo     Zip PRONTO/grupo  : Custo-Certo-Windows-PRONTO.zip
 if defined TEM_PRONTO echo                         ^(ja configurado - envie direto ao grupo, NAO ao Releases publico^)
+if defined TEM_PRONTO echo     Copia na Area de Trabalho: "Custo Certo - App.zip"  ^(e esta que voce passa pro pessoal^)
 echo   ======================================================================
 
 :fim

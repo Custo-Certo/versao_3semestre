@@ -125,7 +125,7 @@ public class TelaPrincipal {
             adicionarItem("Dashboard", "painel", dashboard);
         }
         if (operacao) {
-            balanca = new PaginaBalanca(servico, this::atualizarTudo);
+            balanca = new PaginaBalanca(servico, servicoReceitas, this::atualizarTudo);
             adicionarItem("Balança", "balanca", balanca);
 
             estoque = new PaginaEstoque(servico, this::atualizarTudo);

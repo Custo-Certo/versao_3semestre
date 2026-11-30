@@ -299,11 +299,13 @@ public class PaginaReceitas extends VBox {
 
         Runnable aoMudarLeitura = () -> {
             Unidade u = campoUnidade.getValue();
-            boolean pesavel = u == Unidade.KG || u == Unidade.G;
+            // A balança pesa tudo, inclusive líquido (1 kg ≈ 1 L); só a unidade
+            // avulsa (un) é contada, não pesada.
+            boolean pesavel = u != Unidade.UN;
             usarPeso.setDisable(pesoAtual[0] == null || !pesavel);
             if (pesoAtual[0] != null) {
                 leitura.setText("Balança: " + Formatos.quantidade(pesoAtual[0]) + " kg"
-                        + (pesavel ? "" : "  (este insumo não é medido por peso)"));
+                        + (pesavel ? "" : "  (este insumo é contado por unidade, não pesado)"));
             }
         };
         campoUnidade.valueProperty().addListener((o, a, b) -> aoMudarLeitura.run());
@@ -311,7 +313,8 @@ public class PaginaReceitas extends VBox {
         usarPeso.setOnAction(e -> {
             BigDecimal kg = pesoAtual[0];
             if (kg != null) {
-                BigDecimal valor = campoUnidade.getValue() == Unidade.G
+                Unidade u = campoUnidade.getValue();
+                BigDecimal valor = (u == Unidade.G || u == Unidade.ML)
                         ? kg.multiply(new BigDecimal("1000")) : kg;
                 campoQtd.setText(Formatos.paraCampo(valor.stripTrailingZeros()));
             }

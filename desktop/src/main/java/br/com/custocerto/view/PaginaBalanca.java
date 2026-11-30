@@ -1,9 +1,13 @@
 package br.com.custocerto.view;
 
+import br.com.custocerto.model.ExecucaoReceita;
 import br.com.custocerto.model.Ingrediente;
+import br.com.custocerto.model.ItemExecucao;
 import br.com.custocerto.service.BalancaClient;
+import br.com.custocerto.service.CardapioException;
 import br.com.custocerto.service.EstoqueException;
 import br.com.custocerto.service.EstoqueService;
+import br.com.custocerto.service.ExecucaoReceitaService;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 import javafx.geometry.Insets;
@@ -16,26 +20,29 @@ import javafx.scene.layout.HBox;
 import javafx.scene.layout.Priority;
 import javafx.scene.layout.Region;
 import javafx.scene.layout.VBox;
+import javafx.scene.paint.Color;
 
 /**
- * Página da balança, equivalente à tela "Balança" do painel web.
+ * Página da balança: pesa o insumo e, na mesma tela, monta a receita ao vivo.
  *
- * <p>O operador escolhe o insumo, informa o peso e confirma — a quantidade sai do
- * estoque e a movimentação fica registrada. Ao lado, a tabela de custo da porção
- * mostra quanto vale o que está sendo pesado, que é o dado que o barista usa para
- * entender o custo do que está produzindo.</p>
- *
- * <p><b>Sobre a leitura automática:</b> o peso vindo do ESP32 chega hoje ao
- * backend Node, não ao banco. Enquanto a decisão D4 não for revista, esta tela
- * trabalha com o peso digitado — que é a mesma "inserção manual" que o painel web
- * já oferece. O cálculo de custo e a baixa de estoque são idênticos nos dois casos.</p>
+ * <p>Sem uma receita aberta, a tela faz a <b>retirada avulsa</b> (baixa direta no
+ * estoque), como sempre. Ao iniciar uma receita, cada pesagem vira um ingrediente
+ * dela: o custo soma ao lado e o CMV aparece ao informar porções e preço. A gestão
+ * completa (histórico, editar, excluir) continua no menu Receitas.</p>
  *
  * @author Equipe Custo Certo - FATEC Indaiatuba
- * @version 1.0
+ * @version 2.0
  */
 public class PaginaBalanca extends VBox {
 
+    /** Cor dos ícones neutros. */
+    private static final Color COR_ICONE = Color.web("#8892a4");
+
+    /** Fator de conversão entre kg↔g e L↔ml. */
+    private static final BigDecimal MIL = new BigDecimal("1000");
+
     private final EstoqueService servico;
+    private final ExecucaoReceitaService servicoReceitas;
     private final Runnable aoMudarEstoque;
 
     private final ComboBox<Ingrediente> seletor = new ComboBox<>();
@@ -43,45 +50,68 @@ public class PaginaBalanca extends VBox {
     private final Label unidadeLabel = new Label("kg");
     private final Label pesoGrande = new Label("0,000");
     private final VBox tabelaCusto = new VBox(0);
+    private final Label tituloPainelDir = new Label("Tabela de Custo da Porção");
     private final Button confirmar = new Button("Confirmar retirada");
 
     /** Cliente do fluxo de peso em tempo real vindo do ESP32. */
     private final BalancaClient balanca = new BalancaClient();
-
-    /** Indicador visual do estado da conexão com a balança. */
     private final Label statusConexao = new Label("Conectando à balança...");
-
-    /** Ponto colorido ao lado do status. */
     private final javafx.scene.shape.Circle pontoStatus = new javafx.scene.shape.Circle(4);
-
-    /** Último peso recebido do sensor, usado quando a leitura é automática. */
     private volatile BigDecimal pesoDoSensor;
-
-    /** Liga a leitura automática; desliga quando o operador digita o peso. */
     private boolean usandoSensor = true;
+
+    // --- Receita montada na própria tela da balança ---
+    /** Receita em andamento, ou {@code null} quando a tela está em retirada avulsa. */
+    private ExecucaoReceita receitaAberta;
+    private final VBox barraReceita = new VBox(10);
+    private final TextField campoNomeReceita = new TextField();
+    private final TextField campoPorcoes = new TextField("1");
+    private final TextField campoPrecoVenda = new TextField();
 
     /**
      * Monta a página da balança.
      *
-     * @param servico        o serviço que fala com o banco
-     * @param aoMudarEstoque ação executada após uma baixa, para atualizar as
-     *                       outras páginas
+     * @param servico         o serviço de estoque
+     * @param servicoReceitas o serviço das receitas pesadas
+     * @param aoMudarEstoque  ação executada após uma baixa, para as outras páginas
      */
-    public PaginaBalanca(EstoqueService servico, Runnable aoMudarEstoque) {
+    public PaginaBalanca(EstoqueService servico, ExecucaoReceitaService servicoReceitas,
+                         Runnable aoMudarEstoque) {
         this.servico = servico;
+        this.servicoReceitas = servicoReceitas;
         this.aoMudarEstoque = aoMudarEstoque;
         setSpacing(16);
 
         Label titulo = new Label("Balança");
         titulo.getStyleClass().add("pagina-titulo");
-        Label sub = new Label("Pesagem do insumo e baixa automática no estoque");
+        Label sub = new Label("Pese o insumo — e monte a receita ao vivo");
         sub.getStyleClass().add("pagina-sub");
+
+        // Campos da receita, configurados uma vez (os listeners não podem se repetir).
+        campoNomeReceita.setPromptText("Nome da receita (ex.: Cappuccino Especial)");
+        campoNomeReceita.getStyleClass().add("campo");
+        campoPorcoes.setPrefWidth(64);
+        campoPrecoVenda.setPromptText("opcional");
+        campoPrecoVenda.setPrefWidth(96);
+        campoPorcoes.textProperty().addListener((o, a, b) -> {
+            if (receitaAberta != null) {
+                renderPainelReceita();
+            }
+        });
+        campoPrecoVenda.textProperty().addListener((o, a, b) -> {
+            if (receitaAberta != null) {
+                renderPainelReceita();
+            }
+        });
+
+        barraReceita.getStyleClass().add("cartao-painel");
+        barraReceita.setPadding(new Insets(14));
 
         HBox conteudo = new HBox(14, montarPainelBalanca(), montarPainelCusto());
         conteudo.setAlignment(Pos.TOP_LEFT);
         VBox.setVgrow(conteudo, Priority.ALWAYS);
 
-        getChildren().addAll(new VBox(2, titulo, sub), conteudo);
+        getChildren().addAll(new VBox(2, titulo, sub), barraReceita, conteudo);
         atualizar();
         ligarSensor();
     }
@@ -90,8 +120,7 @@ public class PaginaBalanca extends VBox {
      * Abre o fluxo de peso em tempo real e passa a exibir cada leitura.
      *
      * <p>As leituras chegam em uma thread de rede, então a atualização da tela é
-     * devolvida à thread do JavaFX por {@link javafx.application.Platform#runLater}
-     * — mexer em componentes visuais fora dela quebraria a interface.</p>
+     * devolvida à thread do JavaFX por {@link javafx.application.Platform#runLater}.</p>
      */
     private void ligarSensor() {
         balanca.conectar(
@@ -123,21 +152,18 @@ public class PaginaBalanca extends VBox {
      */
     private void definirStatus(String texto, boolean online) {
         statusConexao.setText(texto);
-        pontoStatus.setFill(javafx.scene.paint.Color.web(online ? "#00a86b" : "#8892a4"));
+        pontoStatus.setFill(Color.web(online ? "#00a86b" : "#8892a4"));
     }
 
     /**
      * Encerra a escuta do fluxo de peso.
-     *
-     * <p>Chamado quando o usuário sai do sistema, para que a conexão não fique
-     * aberta sem necessidade.</p>
      */
     public void desligarSensor() {
         balanca.desconectar();
     }
 
     /**
-     * Recarrega a lista de insumos disponíveis para pesagem.
+     * Recarrega insumos e a receita aberta, e redesenha a tela.
      */
     public final void atualizar() {
         Ingrediente selecionado = seletor.getValue();
@@ -155,7 +181,25 @@ public class PaginaBalanca extends VBox {
         } catch (EstoqueException e) {
             Dialogos.erro(e.getMessage());
         }
+
+        recarregarReceita();
+        renderBarraReceita();
+        if (receitaAberta != null) {
+            renderPainelReceita();
+        }
         recalcular();
+    }
+
+    /**
+     * Busca a receita em andamento (iniciada aqui ou no painel), já com os itens.
+     */
+    private void recarregarReceita() {
+        try {
+            ExecucaoReceita aberta = servicoReceitas.buscarAberta();
+            receitaAberta = (aberta == null) ? null : servicoReceitas.buscar(aberta.getId());
+        } catch (CardapioException e) {
+            receitaAberta = null;
+        }
     }
 
     /**
@@ -181,7 +225,7 @@ public class PaginaBalanca extends VBox {
         unidadeLabel.getStyleClass().add("visor-unidade");
 
         statusConexao.getStyleClass().add("visor-status");
-        pontoStatus.setFill(javafx.scene.paint.Color.web("#8892a4"));
+        pontoStatus.setFill(COR_ICONE);
         HBox status = new HBox(7, pontoStatus, statusConexao);
         status.setAlignment(Pos.CENTER);
 
@@ -193,14 +237,13 @@ public class PaginaBalanca extends VBox {
         campoPeso.setPromptText("deixe vazio para usar a balança");
         campoPeso.getStyleClass().add("campo");
         campoPeso.textProperty().addListener((o, a, b) -> {
-            // Digitar assume o controle; apagar devolve a leitura ao sensor.
             usandoSensor = b == null || b.isBlank();
             recalcular();
         });
 
         Button zerar = new Button("Tarar");
         zerar.getStyleClass().add("botao-secundario");
-        zerar.setGraphic(Icones.criar("atualizar", 14, javafx.scene.paint.Color.web("#8892a4")));
+        zerar.setGraphic(Icones.criar("atualizar", 14, COR_ICONE));
         zerar.setGraphicTextGap(7);
         zerar.setMaxWidth(Double.MAX_VALUE);
         zerar.setOnAction(e -> tarar());
@@ -208,62 +251,344 @@ public class PaginaBalanca extends VBox {
         confirmar.getStyleClass().add("botao-principal");
         confirmar.setMaxWidth(Double.MAX_VALUE);
         confirmar.setDisable(true);
-        confirmar.setOnAction(e -> confirmarRetirada());
+        confirmar.setOnAction(e -> acaoConfirmar());
 
         HBox.setHgrow(zerar, Priority.ALWAYS);
         HBox.setHgrow(confirmar, Priority.ALWAYS);
         HBox acoes = new HBox(8, zerar, confirmar);
 
-        VBox coluna = new VBox(12, cartaoSel, visor,
-                rotulado("Peso lido", campoPeso), acoes);
+        VBox coluna = new VBox(12, cartaoSel, visor, rotulado("Peso lido", campoPeso), acoes);
         coluna.setPrefWidth(340);
         coluna.setMinWidth(320);
         return coluna;
     }
 
     /**
-     * Monta a coluna da direita: a tabela de custo da porção.
+     * Monta a coluna da direita (tabela avulsa ou ingredientes da receita).
      *
-     * @return o painel de custo
+     * @return o painel da direita
      */
     private VBox montarPainelCusto() {
-        Label titulo = new Label("Tabela de Custo da Porção");
-        titulo.getStyleClass().add("cartao-titulo");
-
-        VBox cartao = new VBox(10, titulo, tabelaCusto);
+        tituloPainelDir.getStyleClass().add("cartao-titulo");
+        VBox cartao = new VBox(10, tituloPainelDir, tabelaCusto);
         cartao.getStyleClass().add("cartao-painel");
         cartao.setPadding(new Insets(16));
         HBox.setHgrow(cartao, Priority.ALWAYS);
         return cartao;
     }
 
+    // ------------------------------------------------------------ barra da receita
+
     /**
-     * Recalcula o visor e a tabela de custo a partir do insumo e do peso atuais.
+     * Desenha a barra da receita no topo: iniciar uma, ou acompanhar a aberta.
+     */
+    private void renderBarraReceita() {
+        barraReceita.getChildren().clear();
+
+        if (receitaAberta == null) {
+            HBox.setHgrow(campoNomeReceita, Priority.ALWAYS);
+            Button iniciar = new Button("Iniciar receita");
+            iniciar.getStyleClass().add("botao-principal");
+            iniciar.setGraphic(Icones.criar("mais", 14, Color.WHITE));
+            iniciar.setGraphicTextGap(7);
+            iniciar.setOnAction(e -> iniciarReceita());
+
+            HBox linha = new HBox(10, campoNomeReceita, iniciar);
+            linha.setAlignment(Pos.CENTER_LEFT);
+
+            Label dica = new Label("Inicie uma receita para montar item por item — "
+                    + "ou faça uma retirada avulsa abaixo.");
+            dica.getStyleClass().add("pagina-sub");
+
+            barraReceita.getChildren().addAll(linha, dica);
+            return;
+        }
+
+        Label selo = new Label("EM ANDAMENTO");
+        selo.getStyleClass().addAll("etiqueta", "etiqueta-aviso");
+        Label nome = new Label(receitaAberta.getNome());
+        nome.getStyleClass().add("cartao-titulo");
+        nome.setStyle("-fx-font-size: 16px;");
+        Label meta = new Label(receitaAberta.getItens().size() + " ingrediente(s) · custo até agora "
+                + Formatos.dinheiro(receitaAberta.getCustoTotal()));
+        meta.getStyleClass().add("pagina-sub");
+        VBox esquerda = new VBox(3, selo, nome, meta);
+
+        Label lblPor = new Label("Porções");
+        lblPor.getStyleClass().add("rotulo-campo");
+        Label lblPre = new Label("Preço venda");
+        lblPre.getStyleClass().add("rotulo-campo");
+        VBox caixaPor = new VBox(3, lblPor, campoPorcoes);
+        VBox caixaPre = new VBox(3, lblPre, campoPrecoVenda);
+
+        Button finalizar = new Button("Finalizar receita");
+        finalizar.getStyleClass().add("botao-principal");
+        finalizar.setOnAction(e -> finalizarReceita());
+        Button cancelar = new Button("Cancelar");
+        cancelar.getStyleClass().add("botao-secundario");
+        cancelar.setOnAction(e -> cancelarReceita());
+
+        Region esp = new Region();
+        HBox.setHgrow(esp, Priority.ALWAYS);
+        HBox linha = new HBox(12, esquerda, esp, caixaPor, caixaPre, cancelar, finalizar);
+        linha.setAlignment(Pos.CENTER_LEFT);
+        barraReceita.getChildren().add(linha);
+    }
+
+    /**
+     * Preenche a coluna da direita com os ingredientes já pesados na receita.
+     */
+    private void renderPainelReceita() {
+        tituloPainelDir.setText("Ingredientes da receita");
+        tabelaCusto.getChildren().clear();
+        if (receitaAberta == null) {
+            return;
+        }
+
+        tabelaCusto.getChildren().add(cabecalhoReceita());
+        for (ItemExecucao item : receitaAberta.getItens()) {
+            tabelaCusto.getChildren().add(linhaReceita(item));
+        }
+        if (receitaAberta.getItens().isEmpty()) {
+            tabelaCusto.getChildren().add(vazio(
+                    "Selecione o insumo, pese e clique em Adicionar à receita."));
+        }
+
+        Label total = new Label("Custo total dos insumos: "
+                + Formatos.dinheiro(receitaAberta.getCustoTotal()));
+        total.setStyle("-fx-font-weight: bold; -fx-font-size: 15px;");
+        total.setPadding(new Insets(12, 4, 0, 4));
+        tabelaCusto.getChildren().add(total);
+
+        BigDecimal preco = lerPreco();
+        if (preco != null && preco.signum() > 0) {
+            ExecucaoReceita simulada = new ExecucaoReceita();
+            simulada.setCustoTotal(receitaAberta.getCustoTotal());
+            simulada.setPorcoes(lerPorcoes());
+            simulada.setPrecoVenda(preco);
+            if (simulada.getCmvPercentual() != null) {
+                Label cmv = new Label("CMV " + Formatos.percentual(simulada.getCmvPercentual())
+                        + " · margem " + Formatos.dinheiro(simulada.getMargem())
+                        + " · por porção " + Formatos.dinheiro(simulada.getCustoPorcao()));
+                cmv.getStyleClass().add("pagina-sub");
+                cmv.setPadding(new Insets(3, 4, 0, 4));
+                tabelaCusto.getChildren().add(cmv);
+            }
+        }
+    }
+
+    /**
+     * Monta o cabeçalho da lista de ingredientes da receita.
+     *
+     * @return a linha de cabeçalho
+     */
+    private HBox cabecalhoReceita() {
+        Label a = new Label("Ingrediente");
+        a.setPrefWidth(150);
+        Label b = new Label("Qtd × preço");
+        HBox.setHgrow(b, Priority.ALWAYS);
+        b.setMaxWidth(Double.MAX_VALUE);
+        Label c = new Label("Custo");
+        c.setPrefWidth(74);
+        c.setAlignment(Pos.CENTER_RIGHT);
+        Label d = new Label("");
+        d.setPrefWidth(30);
+        HBox linha = new HBox(8, a, b, c, d);
+        linha.getStyleClass().add("tabela-cabecalho");
+        linha.setPadding(new Insets(9, 4, 9, 4));
+        linha.setAlignment(Pos.CENTER_LEFT);
+        return linha;
+    }
+
+    /**
+     * Monta uma linha de ingrediente pesado, com o botão de estornar.
+     *
+     * @param item o ingrediente pesado
+     * @return a linha montada
+     */
+    private HBox linhaReceita(ItemExecucao item) {
+        Label nome = new Label(item.nomeIngrediente());
+        nome.setPrefWidth(150);
+        Label qt = new Label(Formatos.quantidadeComUnidade(item.quantidade(), item.unidade().getSigla())
+                + " × " + Formatos.dinheiro(item.precoUnitario()));
+        HBox.setHgrow(qt, Priority.ALWAYS);
+        qt.setMaxWidth(Double.MAX_VALUE);
+        Label custo = new Label(Formatos.dinheiro(item.getCusto()));
+        custo.setPrefWidth(74);
+        custo.setAlignment(Pos.CENTER_RIGHT);
+
+        Button estornar = new Button();
+        estornar.getStyleClass().addAll("botao-mini", "botao-mini-perigo");
+        estornar.setGraphic(Icones.criar("excluir", 12, COR_ICONE));
+        estornar.setOnAction(e -> estornarItemReceita(item.movimentacaoId()));
+        HBox acao = new HBox(estornar);
+        acao.setPrefWidth(30);
+        acao.setAlignment(Pos.CENTER_RIGHT);
+
+        HBox linha = new HBox(8, nome, qt, custo, acao);
+        linha.getStyleClass().add("tabela-linha");
+        linha.setPadding(new Insets(8, 4, 8, 4));
+        linha.setAlignment(Pos.CENTER_LEFT);
+        return linha;
+    }
+
+    // ------------------------------------------------------------ ações
+
+    /**
+     * Roteia o botão principal: adiciona à receita, ou faz a retirada avulsa.
+     */
+    private void acaoConfirmar() {
+        if (receitaAberta != null) {
+            adicionarAReceita();
+        } else {
+            confirmarRetirada();
+        }
+    }
+
+    /**
+     * Inicia uma receita com o nome digitado na barra.
+     */
+    private void iniciarReceita() {
+        try {
+            servicoReceitas.iniciar(campoNomeReceita.getText());
+            campoNomeReceita.clear();
+            campoPorcoes.setText("1");
+            campoPrecoVenda.clear();
+            atualizar();
+        } catch (CardapioException e) {
+            Dialogos.erro(e.getMessage());
+        }
+    }
+
+    /**
+     * Pesa o insumo selecionado e o adiciona à receita aberta.
+     */
+    private void adicionarAReceita() {
+        Ingrediente i = seletor.getValue();
+        BigDecimal peso = quantidadeDoInsumo(i);
+        if (receitaAberta == null || i == null || peso == null) {
+            return;
+        }
+        try {
+            servicoReceitas.adicionarItem(receitaAberta.getId(), i.getId(), peso);
+            campoPeso.clear();
+            atualizar();
+            aoMudarEstoque.run();
+        } catch (CardapioException e) {
+            Dialogos.erro(e.getMessage());
+        }
+    }
+
+    /**
+     * Desfaz a pesagem de um ingrediente, devolvendo-o ao estoque.
+     *
+     * @param movimentacaoId a linha a estornar
+     */
+    private void estornarItemReceita(int movimentacaoId) {
+        if (receitaAberta == null) {
+            return;
+        }
+        try {
+            servicoReceitas.estornarItem(receitaAberta.getId(), movimentacaoId);
+            atualizar();
+            aoMudarEstoque.run();
+        } catch (CardapioException e) {
+            Dialogos.erro(e.getMessage());
+        }
+    }
+
+    /**
+     * Finaliza a receita aberta com as porções e o preço informados na barra.
+     */
+    private void finalizarReceita() {
+        if (receitaAberta == null) {
+            return;
+        }
+        try {
+            Integer porcoes;
+            try {
+                porcoes = campoPorcoes.getText().isBlank()
+                        ? null : Integer.parseInt(campoPorcoes.getText().trim());
+            } catch (NumberFormatException e) {
+                throw new CardapioException("As porções precisam ser um número inteiro.");
+            }
+            BigDecimal preco = null;
+            if (!campoPrecoVenda.getText().isBlank()) {
+                try {
+                    preco = Formatos.lerNumero(campoPrecoVenda.getText());
+                } catch (NumberFormatException e) {
+                    throw new CardapioException("O preço de venda não é um número válido.");
+                }
+            }
+            String nome = receitaAberta.getNome();
+            servicoReceitas.finalizar(receitaAberta, porcoes, preco);
+            atualizar();
+            aoMudarEstoque.run();
+            Dialogos.sucesso("Receita \"" + nome + "\" finalizada. "
+                    + "O CMV e o histórico ficam no menu Receitas.");
+        } catch (CardapioException e) {
+            Dialogos.erro(e.getMessage());
+        }
+    }
+
+    /**
+     * Cancela a receita aberta e devolve os ingredientes ao estoque.
+     */
+    private void cancelarReceita() {
+        if (receitaAberta == null) {
+            return;
+        }
+        try {
+            servicoReceitas.cancelar(receitaAberta.getId());
+            atualizar();
+            aoMudarEstoque.run();
+        } catch (CardapioException e) {
+            Dialogos.erro(e.getMessage());
+        }
+    }
+
+    /**
+     * Recalcula o visor, o botão e — no modo avulso — a tabela de custo.
+     *
+     * <p>O peso aparece no visor mesmo sem um ingrediente selecionado, para que a
+     * balança já mostre a leitura assim que o operador abre a tela.</p>
      */
     private void recalcular() {
         Ingrediente i = seletor.getValue();
+        BigDecimal peso = quantidadeDoInsumo(i);
+
+        unidadeLabel.setText(i == null ? "kg" : i.getUnidade().getSigla());
+        pesoGrande.setText(peso != null && peso.signum() > 0 ? Formatos.quantidade(peso) : "0,000");
+
+        boolean temReceita = receitaAberta != null;
+        confirmar.setText(temReceita ? "Adicionar à receita" : "Confirmar retirada");
+        boolean temPeso = peso != null && peso.signum() > 0;
+        boolean cabe = i != null && temPeso && i.getQtd().subtract(peso).signum() >= 0;
+        confirmar.setDisable(!cabe);
+
+        if (!temReceita) {
+            renderTabelaAvulsa(i, peso);
+        }
+    }
+
+    /**
+     * Desenha a tabela de custo da retirada avulsa (quando não há receita).
+     *
+     * @param i    o insumo selecionado, ou {@code null}
+     * @param peso o peso atual, ou {@code null}
+     */
+    private void renderTabelaAvulsa(Ingrediente i, BigDecimal peso) {
+        tituloPainelDir.setText("Tabela de Custo da Porção");
         tabelaCusto.getChildren().clear();
 
         if (i == null) {
-            unidadeLabel.setText("kg");
-            pesoGrande.setText("0,000");
-            confirmar.setDisable(true);
-            tabelaCusto.getChildren().add(vazio("Selecione um ingrediente e informe o peso"));
+            tabelaCusto.getChildren().add(vazio("Selecione um ingrediente para calcular o custo"));
             return;
         }
-
-        unidadeLabel.setText(i.getUnidade().getSigla());
-
-        BigDecimal peso = lerPeso();
         if (peso == null || peso.signum() <= 0) {
-            pesoGrande.setText("0,000");
-            confirmar.setDisable(true);
             tabelaCusto.getChildren().add(vazio("Informe o peso para calcular o custo"));
             return;
         }
-
-        pesoGrande.setText(Formatos.quantidade(peso));
-        confirmar.setDisable(false);
 
         BigDecimal custo = i.getPreco().multiply(peso).setScale(2, RoundingMode.HALF_UP);
         BigDecimal restante = i.getQtd().subtract(peso);
@@ -288,20 +613,18 @@ public class PaginaBalanca extends VBox {
             aviso.getStyleClass().add("mensagem-erro");
             aviso.setWrapText(true);
             tabelaCusto.getChildren().add(aviso);
-            confirmar.setDisable(true);
         }
     }
 
     /**
-     * Grava a retirada correspondente ao peso informado.
+     * Grava a retirada avulsa correspondente ao peso informado.
      */
     private void confirmarRetirada() {
         Ingrediente i = seletor.getValue();
-        BigDecimal peso = lerPeso();
+        BigDecimal peso = quantidadeDoInsumo(i);
         if (i == null || peso == null) {
             return;
         }
-
         try {
             BigDecimal novoSaldo = servico.registrarSaida(i.getId(), peso,
                     "Pesagem confirmada na balança");
@@ -330,11 +653,18 @@ public class PaginaBalanca extends VBox {
     }
 
     /**
-     * Devolve o peso a usar: o digitado, quando houver, ou o do sensor.
+     * Devolve a quantidade a usar, já na unidade do insumo.
      *
-     * @return o peso corrente, ou {@code null} se não houver nenhum dos dois
+     * <p>Um valor digitado é tratado como já estando na unidade do insumo. Sem
+     * nada digitado, usa a leitura da balança (em kg) e a converte: gramas e
+     * mililitros recebem o fator 1000, e o líquido é pesado como se 1 kg valesse
+     * 1 L — a regra de negócio adotada, já que a balança pesa tudo, inclusive
+     * líquido. Sem insumo selecionado, devolve a leitura crua em kg para o visor.</p>
+     *
+     * @param i o insumo selecionado, ou {@code null}
+     * @return a quantidade na unidade do insumo, ou {@code null}
      */
-    private BigDecimal lerPeso() {
+    private BigDecimal quantidadeDoInsumo(Ingrediente i) {
         String texto = campoPeso.getText();
         if (texto != null && !texto.isBlank()) {
             try {
@@ -343,11 +673,49 @@ public class PaginaBalanca extends VBox {
                 return null;
             }
         }
-        return pesoDoSensor;
+        BigDecimal kg = pesoDoSensor;
+        if (kg == null || i == null) {
+            return kg;
+        }
+        return switch (i.getUnidade()) {
+            case G, ML -> kg.multiply(MIL);
+            default -> kg;
+        };
     }
 
     /**
-     * Monta a linha de cabeçalho da tabela de custo.
+     * Lê as porções digitadas na barra da receita.
+     *
+     * @return o número de porções, ou {@code null} se vazio/invalido
+     */
+    private Integer lerPorcoes() {
+        try {
+            return campoPorcoes.getText().isBlank()
+                    ? null : Integer.parseInt(campoPorcoes.getText().trim());
+        } catch (NumberFormatException e) {
+            return null;
+        }
+    }
+
+    /**
+     * Lê o preço de venda digitado na barra da receita.
+     *
+     * @return o preço, ou {@code null} se vazio/invalido
+     */
+    private BigDecimal lerPreco() {
+        String t = campoPrecoVenda.getText();
+        if (t == null || t.isBlank()) {
+            return null;
+        }
+        try {
+            return Formatos.lerNumero(t);
+        } catch (NumberFormatException e) {
+            return null;
+        }
+    }
+
+    /**
+     * Monta a linha de cabeçalho da tabela de custo avulsa.
      *
      * @return a linha de cabeçalho
      */
@@ -356,11 +724,11 @@ public class PaginaBalanca extends VBox {
     }
 
     /**
-     * Monta uma linha de dados da tabela de custo.
+     * Monta uma linha de dados da tabela de custo avulsa.
      *
-     * @param grandeza  a descrição
+     * @param grandeza   a descrição
      * @param quantidade o valor do meio
-     * @param valor     o valor monetário
+     * @param valor      o valor monetário
      * @return a linha montada
      */
     private HBox linhaTabela(String grandeza, String quantidade, String valor) {
@@ -373,7 +741,7 @@ public class PaginaBalanca extends VBox {
      * @param a      primeira coluna
      * @param b      segunda coluna
      * @param c      terceira coluna
-     * @param estilo a classe de estilo da linha
+     * @param estilo a classe de estilo
      * @return a linha montada
      */
     private HBox linhaBase(String a, String b, String c, String estilo) {
@@ -393,7 +761,7 @@ public class PaginaBalanca extends VBox {
     }
 
     /**
-     * Monta a mensagem exibida quando ainda não há o que calcular.
+     * Monta a mensagem exibida quando não há o que mostrar.
      *
      * @param texto a mensagem
      * @return o rótulo montado

@@ -53,7 +53,7 @@ um arquivo `.project`, que projetos Maven não têm, e a lista vem vazia.
 ## 6. Apontar para a pasta `desktop`, não para a raiz
 
 Em *Root Directory*, informe `C:\dev\custo-certo\desktop`. A raiz do repositório
-só tem documentação e não tem `pom.xml`.
+não tem `pom.xml`.
 
 A janela deve mostrar:
 
@@ -75,13 +75,17 @@ cd desktop
 copy config.properties.example config.properties
 ```
 
-Preencha com os dados do seu MySQL. Depois rode os dois scripts de
+Preencha com os dados do seu MySQL. Depois rode os quatro scripts de
 `src/main/resources/sql/`, **na ordem**:
 
 ```bash
 mysql -u root -p < src/main/resources/sql/01_schema_usuarios.sql
 mysql -u root -p < src/main/resources/sql/02_schema_insumos.sql
+mysql -u root -p < src/main/resources/sql/03_schema_receitas_vendas.sql
+mysql -u root -p < src/main/resources/sql/03_schema_receitas.sql
 ```
+
+No PowerShell o sinal `<` não funciona: use o Prompt de Comando ou o Git Bash.
 
 O `config.properties` não vai para o Git — cada pessoa tem o seu.
 

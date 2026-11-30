@@ -1,13 +1,12 @@
-# Custo Certo — Desktop (JavaFX)
+# Custo Certo: Desktop (JavaFX)
 
 Interface gráfica em Java do Custo Certo, para o **3º semestre de 2026**.
 Atende aos requisitos das matérias de **Programação Orientada a Objetos**
 (Prof. Sérgio Furgeri) e **Banco de Dados** (Prof. Marlon).
 
-Este é o projeto principal do semestre. O painel web e o firmware da balança
-vivem em [`Project_Custo_Certo`](https://github.com/Custo-Certo/Project_Custo_Certo),
-e os dois projetos **não dependem um do outro para rodar** — compartilham apenas
-o banco MySQL e a balança.
+Este é o projeto principal do semestre. O servidor Java, o painel web e o firmware
+da balança estão neste mesmo repositório, nas pastas `servidor-java`, `public` e
+`firmware`. O desktop abre sem eles; só a leitura do peso depende do servidor.
 
 ---
 
@@ -18,14 +17,16 @@ o banco MySQL e a balança.
 | **Login e perfis** | senha protegida por PBKDF2, auditoria de tentativas, menu montado pelas permissões |
 | **Usuários** | cadastro, edição, redefinição de senha e inativação — só para o administrador |
 | **Estoque** | insumos, compras, retiradas, alertas de nível e de validade |
-| **Balança** | leitura de peso em tempo real e baixa automática no estoque |
+| **Dashboard** | faturamento, CMV, margem, perdas, cobertura e curva ABC |
+| **Balança** | peso em tempo real, tara, retirada avulsa e montagem da receita ao vivo |
+| **Receitas** | receitas pesadas, com CMV real, estorno e histórico |
 | **Ficha Técnica** | o que a cafeteria vende e quanto cada produto custa |
 | **Vendas** | registro do faturamento, sem o qual não existe margem |
-| **Margem e Desperdício** | engenharia de cardápio e consumo teórico × real |
+| **Margem e Desperdício** | engenharia de cardápio e consumo teórico × real, com exportação em CSV |
 | **Evolução de Preços** | variação do custo de aquisição ao longo do tempo |
 
-O indicador central — o **CMV** — é calculado sobre vendas reais e fichas
-técnicas. Até o semestre passado ele era exibido como 28,6% fixos, porque a
+O indicador central, o **CMV**, é calculado sobre vendas reais e fichas
+técnicas e, nas receitas, sobre o que foi pesado. Até o semestre passado ele era exibido como 28,6% fixos, porque a
 receita era estimada multiplicando o próprio custo por 3,5: os dois lados da
 divisão eram a mesma grandeza e o resultado nunca mudava.
 
@@ -47,31 +48,20 @@ Detalhes em [`docs/arquitetura.md`](../docs/arquitetura.md).
 ## O que é preciso ter instalado
 
 - **JDK 21 ou superior** — `java -version` para conferir.
-- **MySQL 8.x** — veja abaixo.
+- **MySQL 8.4**, ligado nesta máquina ou em outra da rede local.
 - Mais nada. O Maven, o JavaFX e o driver JDBC são baixados automaticamente.
 
 ---
 
-## MySQL: já instalado nesta máquina
+## MySQL
 
-Foi instalado um **MySQL 8.4.0 portátil**, em `C:/Users/gabic/MySQL`, sem
-precisar de privilégio de administrador. Ele não roda como serviço do Windows:
-é iniciado por um atalho e para quando a janela é fechada.
+O banco pode ficar nesta máquina (`localhost`) ou na máquina servidora da rede.
+Para criar a conta `custocerto`, usada pelas estações, veja
+[`docs/operacao-rede.md`](../docs/operacao-rede.md). A senha não é versionada: peça
+a quem administra o servidor.
 
-| Ação | Arquivo |
-|---|---|
-| Ligar o banco | `C:/Users/gabic/MySQL/iniciar-mysql.bat` |
-| Parar o banco | `C:/Users/gabic/MySQL/parar-mysql.bat` |
-| Abrir o console SQL | `C:/Users/gabic/MySQL/console-mysql.bat` |
-
-Contas do MySQL:
-
-- `root` — sem senha, só de `localhost`, para rodar os scripts
-- `custocerto` / `custocerto2026` — de qualquer host, com permissão apenas no
-  banco `custo_certo`. É a conta que a aplicação usa e a que funciona pela rede.
-
-> **Antes de qualquer coisa, ligue o banco.** Se o `iniciar-mysql.bat` não
-> estiver rodando, a aplicação abre mas o login não funciona.
+> **Antes de qualquer coisa, ligue o banco.** Sem ele, a aplicação abre, mas o
+> login não funciona.
 
 ---
 
@@ -79,26 +69,27 @@ Contas do MySQL:
 
 ### 1. Ligar o banco
 
-Duplo clique em `iniciar-mysql.bat` e **deixe a janela aberta**.
+Inicie o MySQL desta máquina, ou confirme que o da máquina servidora está no ar.
 
 ### 2. Criar o banco (só na primeira vez, ou em outra máquina)
 
-Os três scripts precisam rodar **nesta ordem** — o segundo referencia o primeiro,
-e o terceiro referencia o segundo:
+Execute os quatro scripts **nesta ordem**, pelo Prompt de Comando ou pelo Git Bash
+(no PowerShell o sinal `<` não funciona):
 
 ```bash
 mysql -u root -p < src/main/resources/sql/01_schema_usuarios.sql
 mysql -u root -p < src/main/resources/sql/02_schema_insumos.sql
 mysql -u root -p < src/main/resources/sql/03_schema_receitas_vendas.sql
+mysql -u root -p < src/main/resources/sql/03_schema_receitas.sql
 ```
 
-Eles criam as sete tabelas e carregam os dados iniciais. Podem ser executados
-mais de uma vez sem duplicar nada — usam `INSERT IGNORE` com `id` explícito.
+Eles criam as oito tabelas e carregam os dados iniciais. Podem ser executados mais
+de uma vez sem duplicar nada, porque usam `INSERT IGNORE` com `id` explícito. A
+tabela `execucoes_receita` começa vazia.
 
 ### 3. Apontar para o servidor certo
 
-Nesta máquina o `config.properties` **já está criado e funcionando**. Em outra
-máquina, copie o exemplo e preencha:
+Copie o exemplo e preencha:
 
 ```bash
 cp config.properties.example config.properties     # Git Bash
@@ -133,7 +124,9 @@ mvnw.cmd javafx:run     # Windows
 ./mvnw javafx:run       # Git Bash / Linux / macOS
 ```
 
-Ou duplo clique em `abrir-sistema.bat`, que liga o banco e abre o sistema.
+No Windows, o `abrir-sistema.bat` também abre o sistema. Se o MySQL estiver
+desligado, ele só consegue ligá-lo onde existir o caminho gravado no arquivo; nas
+outras máquinas, ligue o MySQL antes.
 
 ### Executável para Windows
 
@@ -143,6 +136,9 @@ Duplo clique em `gerar-executavel.bat`. Ele gera, em `target/executavel/`:
   precisa instalar Java nem Maven.
 - `Custo-Certo-Windows.zip`: a mesma pasta compactada, para publicar em
   **Releases** no GitHub. O zip não leva o `config.properties` de ninguém.
+- `Custo-Certo-Windows-PRONTO.zip`: só é gerado se houver um `config.properties`
+  na pasta. Leva a senha do banco e **não deve ser publicado**. Uma cópia vai para a
+  Área de Trabalho como `Custo Certo - App.zip`.
 
 Quem baixa o zip copia `config.properties.example` para `config.properties`, na
 mesma pasta do `.exe`, e preenche a conexão. As instruções vão junto, no
@@ -153,7 +149,7 @@ mesma pasta do `.exe`, e preenche a conexão. As instruções vão junto, no
 ## Abrindo no Eclipse
 
 **File → Import → Maven → Existing Maven Projects**, apontando para a pasta
-`desktop` — não para a raiz do repositório, que só tem documentação.
+`desktop` — não para a raiz do repositório, que não tem `pom.xml`.
 
 Dois cuidados:
 
@@ -196,17 +192,17 @@ mvnw.cmd exec:java -Dexec.mainClass=br.com.custocerto.util.GeradorDeSenhas -Dexe
 ## Arquitetura em camadas
 
 ```
-  view       10 telas JavaFX, sem SQL nem regra de negócio
+  view       11 telas JavaFX, sem SQL nem regra de negócio
     |
   service    regras: validação, senha, log, análise de margem
     |
   dao        único lugar com SQL · ConexaoMySQL abre a conexão JDBC
     |
   model      dados que trafegam entre as camadas
-  util       senha, sessão, configuração, diagnóstico
+  util       senha, sessão, configuração, versão, diagnóstico
 ```
 
-54 classes, cerca de 11.700 linhas. Cada camada só conhece a de baixo: a tela não
+60 classes, cerca de 14,1 mil linhas. Cada camada só conhece a de baixo: a tela não
 sabe que existe MySQL, e se o banco mudar, só o pacote `dao` é reescrito.
 
 Detalhamento — incluindo onde os conceitos de OO aparecem e por quê — em
@@ -216,19 +212,21 @@ Detalhamento — incluindo onde os conceitos de OO aparecem e por quê — em
 
 ## Banco de dados
 
-Sete tabelas em InnoDB e utf8mb4, com **27 restrições** declaradas:
+Oito tabelas em InnoDB e utf8mb4, com **29 restrições** declaradas:
 
-| Tabela | O que guarda | Linhas |
+| Tabela | O que guarda | Linhas na carga |
 |---|---|---|
 | `usuarios` | contas de acesso | 5 |
-| `log_acesso` | tentativas de login, aceitas e recusadas | 27 |
+| `log_acesso` | tentativas de login, aceitas e recusadas | 6 |
 | `ingredientes` | estoque ativo | 8 |
 | `movimentacoes_estoque` | entradas e saídas | 10 |
 | `receitas` | o que a cafeteria vende | 6 |
 | `receita_ingredientes` | ficha técnica (N:M) | 22 |
 | `vendas` | faturamento | 12 |
+| `execucoes_receita` | receitas pesadas na balança | 0 |
 
-Todas acima do mínimo de 5 linhas exigido pela matéria. O DER, o dicionário de
+`execucoes_receita` é preenchida pelo uso do sistema; a carga complementar de cinco
+linhas está no Apêndice B do documento do projeto. O DER, o dicionário de
 dados e a lista completa de restrições estão em
 [`docs/modelo-de-dados.md`](../docs/modelo-de-dados.md).
 
@@ -240,7 +238,8 @@ dados e a lista completa de restrições estão em
 mvnw.cmd javadoc:javadoc
 ```
 
-O HTML sai em `target/reports/apidocs/index.html`, sem avisos.
+O HTML sai em `target/reports/apidocs/index.html`. A cópia publicada fica em
+[`docs/javadoc`](../docs/javadoc).
 
 ---
 
@@ -248,15 +247,15 @@ O HTML sai em `target/reports/apidocs/index.html`, sem avisos.
 
 **Parte 1 — o banco é real** (2 min)
 
-1. Abrir o `console-mysql.bat` e rodar `SHOW TABLES;` — sete tabelas em MySQL.
+1. Abrir o console do MySQL e rodar `SHOW TABLES;`: oito tabelas.
 2. Rodar a consulta de restrições da seção 4 do
-   [modelo de dados](../docs/modelo-de-dados.md) — 27 restrições declaradas.
+   [modelo de dados](../docs/modelo-de-dados.md): 29 restrições declaradas.
 
 **Parte 2 — perfis de acesso** (3 min)
 
 3. Entrar como **administrador**. Mostrar que o menu tem Usuários e as Análises.
 4. Sair e entrar como **operador** (`marina@letscoffee.com.br`). O menu encolhe:
-   sem Dashboard, sem Análises, sem Usuários.
+   sem Dashboard, sem Ficha Técnica, sem Análises, sem Usuários.
 5. Tentar a senha errada, e depois a conta inativa da Camila.
 6. Voltar ao console e rodar
    `SELECT * FROM log_acesso ORDER BY id DESC LIMIT 5;` — as tentativas que
@@ -264,16 +263,21 @@ O HTML sai em `target/reports/apidocs/index.html`, sem avisos.
 
 **Parte 3 — o que o sistema descobre** (5 min)
 
+> As vendas e as saídas da carga inicial são de julho e agosto de 2026. Se estiverem
+> fora do período da tela, registre vendas e pesagens recentes antes de apresentar.
+
 7. Abrir **Ficha Técnica**. Mostrar o custo do cappuccino somado a partir dos
    insumos. Editar o preço do café no Estoque e voltar: a margem mudou sozinha.
-8. Abrir **Margem e Desperdício**. Os quadrantes classificam o cardápio; o Bolo
-   de Cenoura aparece como Estrela e o Café Expresso como Cavalo de carga.
+8. Abrir **Margem e Desperdício**. Os quadrantes classificam o cardápio conforme as
+   vendas do período escolhido.
 9. Descer até **Consumo Teórico × Real**. É o ponto alto: o sistema aponta, por
    insumo e em reais, a diferença entre o que as vendas pediam e o que a balança
    pesou. Explicar que a maioria dos sistemas comerciais só consegue estimar isso,
    porque não mede o consumo real.
-10. Mostrar o aviso de "sem baixa registrada" para copo, canela e creme — e
-    explicar que exibir 100% de variância neles seria mentira.
+10. Mostrar o aviso de "sem baixa registrada" nos insumos sem pesagem e explicar que
+    exibir 100% de variância neles seria mentira.
+11. Na tela **Balança**, iniciar uma receita, pesar os ingredientes e finalizar,
+    mostrando o CMV real.
 
 **Se perguntarem sobre segurança:** mostrar a coluna `senha_hash` no banco, e
 explicar o `PreparedStatement` em todos os DAOs.
@@ -282,7 +286,9 @@ explicar o `PreparedStatement` em todos os DAOs.
 
 ## O que ainda falta
 
-- Abrir a porta 3306 no Firewall do Windows, para a demonstração de acesso via
-  rede local. (A leitura da balança **não** precisa disso: o app consulta o
-  servidor por uma conexão de saída na porta 3000.)
+- Remover o campo de digitação do peso das telas Balança e Receitas: o peso deve vir
+  sempre da balança.
 - Lotes de validade como entidade, o que destravaria a baixa por FIFO.
+
+A lista completa está na seção 9 de
+[`docs/arquitetura.md`](../docs/arquitetura.md).

@@ -1,4 +1,4 @@
-# Arquitetura do sistema — Custo Certo
+# Arquitetura do sistema: Custo Certo
 
 Documento de entrega da matéria de **Programação Orientada a Objetos**
 (Prof. Sérgio Furgeri).
@@ -11,112 +11,99 @@ documentação Javadoc.
 
 ## 1. Visão geral
 
-O Custo Certo é hoje composto por **dois projetos independentes** e um
-**dispositivo**, que compartilham um banco de dados:
+O Custo Certo é composto por quatro peças, todas neste repositório, que
+compartilham um banco de dados MySQL:
 
-| Peça | Repositório | O que é |
+| Peça | Pasta | O que é |
 |---|---|---|
-| **App desktop** | `versao_3semestre` (este) | interface Java/JavaFX, acesso ao MySQL por JDBC |
-| **Painel web** | `Project_Custo_Certo` | servidor Node/Express e painel no navegador |
-| **Balança** | firmware no repositório do painel | ESP32 + célula HX711, com API HTTP própria |
+| **App desktop** | `desktop/` | interface Java/JavaFX, acesso ao MySQL por JDBC |
+| **Servidor Java** | `servidor-java/` | Javalin na porta 3000: recebe o peso da balança e serve o painel |
+| **Painel web** | `public/` | páginas servidas pelo servidor Java |
+| **Balança** | `firmware/` | ESP32 + célula de carga com HX711 |
 
 ```
-                  ┌──────────────────────────────┐
-                  │  Balança  ESP32 + HX711      │
-                  │  GET /peso    POST /tara     │
-                  └───────┬──────────────┬───────┘
-                     saída│              │saída
-              ┌───────────┘              └───────────┐
-     ┌────────┴────────┐                  ┌──────────┴──────────┐
-     │  App desktop    │                  │  Painel web (Node)  │
-     │  JavaFX + JDBC  │                  │  Express + mysql2   │
-     │  (este projeto) │                  │  (outro projeto)    │
-     └────────┬────────┘                  └──────────┬──────────┘
-              │  JDBC, porta 3306                    │
-              └──────────────┐        ┌──────────────┘
-                        ┌────┴────────┴────┐
-                        │  MySQL 8.4       │
-                        │  custo_certo     │
-                        │  7 tabelas       │
-                        └──────────────────┘
+  Balança (ESP32 + HX711)
+      |
+      |  POST /balanca/peso, cerca de 10 vezes por segundo
+      v
+  Servidor Java (porta 3000)  <-----  Painel web (navegador)
+      ^
+      |  GET /balanca/peso, a cada 400 ms
+      |  POST /balanca/tara
+      |
+  Aplicação desktop (JavaFX)
+
+  O servidor Java e a aplicação desktop acessam, por JDBC,
+  o mesmo banco MySQL custo_certo (porta 3306, 8 tabelas).
 ```
 
-**Nenhum dos dois depende do outro para funcionar.** Abrir o app desktop não
-exige o servidor Node no ar. O que eles compartilham é externo a ambos: o banco e
-a balança.
+O app desktop abre e funciona sem o servidor Java; o que depende dele é a leitura
+do peso. Como os dois gravam no mesmo banco, uma receita iniciada no painel
+aparece no desktop e vice-versa.
 
-### A balança é um dispositivo de rede
+### O caminho do peso
 
-Esta é a decisão de arquitetura mais recente, e vale explicar o antes e o depois.
-
-Antes, o ESP32 **empurrava** a leitura para o servidor Node, e quem quisesse o
-peso pedia a esse servidor. Isso amarrava o app desktop a um projeto que hoje
-tem outro repositório e outro ciclo de vida: sem o Node no ar, a balança não
-existia para o Java.
-
-Agora o ESP32 sobe um servidor HTTP e **responde** a quem perguntar:
+A balança não conversa com as estações. O ESP32 envia a leitura ao servidor, que
+guarda a última em memória e devolve, na própria resposta, se há tara pendente. O
+desktop consulta o servidor no endereço configurado em `balanca.url`:
 
 ```
-GET  /peso   →  {"peso":1.234,"estavel":true,"leituras":123,"uptime":45}
-POST /tara   →  zera a balança
-GET  /       →  página de status, para achar e testar o aparelho
+POST /balanca/peso   o ESP32 envia o peso e recebe o pedido de tara
+GET  /balanca/peso   o desktop lê o último peso recebido
+POST /balanca/tara   o desktop pede a tara, cumprida na leitura seguinte
 ```
 
-Três consequências práticas:
+Duas consequências práticas:
 
-1. **Os dois clientes fazem apenas conexão de saída.** Isso importa porque as
-   máquinas do grupo não têm privilégio de administrador, e abrir porta de
-   *entrada* no Firewall do Windows foi exatamente o que travou o acesso ao MySQL
-   pela rede. Conexão de saída não precisa de regra.
-2. **Sumiu o acoplamento firmware ↔ backend.** A tara era uma flag guardada no
-   servidor que o firmware consumia na troca de mensagens seguinte, o que
-   obrigava os dois a subirem juntos. Agora a tara é um POST direto no aparelho.
-3. **O aparelho é descoberto por mDNS** (`custocerto-balanca.local`), com o IP
-   como plano B, configurável em `balanca.url`.
-
-O firmware continua empurrando para uma URL remota quando `SERVER_URL` está
-preenchida, o que mantém viável um painel hospedado fora da rede da cafeteria.
+1. **A estação e a balança fazem apenas conexões de saída.** As máquinas do grupo
+   não têm privilégio de administrador para abrir portas de entrada. Só a máquina
+   servidora recebe conexões, nas portas 3306 e 3000.
+2. **A leitura volta sozinha.** Se o servidor cair, o `BalancaClient` continua
+   tentando e retoma quando ele responde.
 
 ---
 
 ## 2. As camadas do app desktop
 
-A aplicação Java tem **54 classes**, cerca de 11.700 linhas, em cinco pacotes.
-Cada camada só conhece a de baixo:
+A aplicação Java tem **60 classes**, cerca de 14,1 mil linhas: 58 em cinco pacotes,
+mais `App` e `Launcher` no pacote raiz. Cada camada só conhece a de baixo, e o
+`model` é compartilhado por todas:
 
 ```
-  view (13)    TelaLogin · TelaPrincipal                 telas JavaFX
+  view (14)    TelaLogin · TelaPrincipal                 telas JavaFX
                PaginaDashboard · PaginaBalanca           sem SQL, sem regra
-               PaginaEstoque · PaginaEvolucao
-               PaginaFichaTecnica · PaginaVendas
-               PaginaMargem · PaginaUsuarios
+               PaginaEstoque · PaginaVendas
+               PaginaReceitas · PaginaFichaTecnica
+               PaginaMargem · PaginaEvolucao
+               PaginaUsuarios
                Dialogos · Formatos · Icones
                        │
                        ▼
-  service (11) AutenticacaoService · UsuarioService      regras de negócio,
+  service (12) AutenticacaoService · UsuarioService      regras de negócio,
                EstoqueService · FichaTecnicaService      validação, tradução
-               VendaService · AnaliseService             de erro do banco
-               BalancaClient
+               VendaService · ExecucaoReceitaService     de erro do banco
+               AnaliseService · BalancaClient
                + 4 exceções de negócio
                        │
                        ▼
-  dao (8)      UsuarioDAO · LogAcessoDAO                 o ÚNICO lugar com SQL
+  dao (9)      UsuarioDAO · LogAcessoDAO                 o ÚNICO lugar com SQL
                IngredienteDAO · MovimentacaoDAO
                ReceitaDAO · VendaDAO
-               IndicadoresDAO
+               ExecucaoReceitaDAO · IndicadoresDAO
                ConexaoMySQL                              abre a conexão JDBC
                        │
                        ▼
-  model (15)   Usuario · Perfil                          dados que trafegam;
+  model (17)   Usuario · Perfil                          dados que trafegam;
                Ingrediente · Unidade                     sem banco, sem tela
                Movimentacao · TipoMovimentacao
                Receita · ItemFicha · Venda
+               ExecucaoReceita · ItemExecucao
                Periodo · ResumoEstoque · ResumoFinanceiro
                IndicadorInsumo · VarianciaInsumo
                DesempenhoProduto
 
-  util (5)     SenhaUtil · Sessao · ConfiguracaoBanco
-               GeradorDeSenhas · DiagnosticoAmbiente
+  util (6)     SenhaUtil · Sessao · ConfiguracaoBanco
+               GeradorDeSenhas · DiagnosticoAmbiente · Versao
 ```
 
 ### O que cada camada pode e não pode fazer
@@ -204,7 +191,8 @@ recomendação sem conhecer engenharia de cardápio.
 
 `TelaPrincipal` não herda das páginas: ela as compõe, guardando as instâncias e
 trocando o conteúdo da área central. `Receita` compõe uma lista de `ItemFicha` e
-soma o próprio custo a partir dela. `ResumoEstoque` recebe a lista de ingredientes
+soma o próprio custo a partir dela. `ExecucaoReceita` compõe os `ItemExecucao`
+pesados e calcula o CMV. `ResumoEstoque` recebe a lista de ingredientes
 no construtor e calcula os indicadores em cima dela.
 
 ### Herança
@@ -219,6 +207,12 @@ decidir o que fazer se ele falhar.
 
 Cada página é um `javafx.scene.Node`, e `TelaPrincipal` as trata todas do mesmo
 jeito ao montar o menu, sem saber qual é qual.
+
+### Injeção de dependência e imutabilidade
+
+Os serviços recebem os DAOs pelo construtor, o que permite substituí-los em
+testes. `ItemExecucao` é um `record`: um ingrediente pesado não muda depois de
+criado.
 
 ---
 
@@ -237,7 +231,7 @@ db.porta=3306
 db.nome=custo_certo
 db.usuario=custocerto
 db.senha=********
-balanca.url=http://custocerto-balanca.local
+balanca.url=http://192.168.15.5:3000/balanca
 ```
 
 Com isso monta a URL JDBC:
@@ -256,23 +250,19 @@ código muda.
 |---|---|
 | `bind-address = 0.0.0.0` no `my.ini` | configurado |
 | Conta liberada para acesso remoto | `custocerto@'%'`, com permissão só em `custo_certo` |
-| Porta 3306 aberta no Firewall do Windows | **pendente** — exige privilégio de administrador |
-
-> **Atenção para a apresentação.** A pendência do firewall pode bloquear o acesso
-> de outra máquina. Vale testar antes, na rede em que a demonstração vai
-> acontecer.
+| Portas 3306 e 3000 liberadas no firewall | na máquina servidora, conforme [operacao-rede.md](operacao-rede.md) |
 
 ### Uma conexão por operação
 
 `ConexaoMySQL.obter()` abre uma conexão nova a cada operação, e todo DAO a fecha
-com *try-with-resources*. É o oposto do que o servidor Node faz — lá existe um
-pool, porque um servidor HTTP atende muitos pedidos ao mesmo tempo. No desktop,
+com *try-with-resources*. No servidor Java existe um pool (HikariCP), porque um
+servidor HTTP atende muitos pedidos ao mesmo tempo. No desktop,
 uma pessoa por vez, a conexão curta é mais simples e não deixa conexão pendurada
 se a rede cair.
 
 ### Transação onde ela importa
 
-Duas operações não são atômicas por natureza e ficam dentro de uma transação:
+Três operações não são atômicas por natureza e ficam dentro de uma transação:
 
 - **Movimentar estoque** soma ou subtrai o saldo em `ingredientes` *e* grava a
   linha em `movimentacoes_estoque`. `MovimentacaoDAO` usa `SELECT ... FOR UPDATE`
@@ -282,6 +272,9 @@ Duas operações não são atômicas por natureza e ficam dentro de uma transaç
 - **Gravar uma ficha técnica** insere a receita, lê o id gerado e só então insere
   os itens que apontam para ele. `ReceitaDAO` faz os três passos na mesma
   transação, para que nenhum produto fique com a ficha pela metade.
+- **Pesar um ingrediente de receita** baixa o saldo e grava a saída, com o preço do
+  momento e o vínculo à execução. `ExecucaoReceitaDAO` trava a linha do insumo e
+  desfaz tudo se o saldo não for suficiente.
 
 ---
 
@@ -294,7 +287,7 @@ Duas operações não são atômicas por natureza e ficam dentro de uma transaç
 | Comparação de hash em tempo constante | `SenhaUtil.saoIguais` | ataque de temporização |
 | Mensagem única para e-mail inexistente e senha errada | `AutenticacaoService` | descobrir quais e-mails existem |
 | Registro de toda tentativa, com a máquina de origem | `LogAcessoDAO` | auditoria |
-| Conta de aplicação sem `CREATE`/`DROP` | privilégios do MySQL | limitar o estrago de uma eventual falha |
+| Conta de aplicação restrita ao esquema `custo_certo` | privilégios do MySQL | sem acesso aos demais bancos do servidor |
 | Credenciais fora do versionamento | `config.properties` no `.gitignore` | senha no repositório |
 | Menu montado pelas permissões do perfil | `TelaPrincipal` + `Perfil` | operador não alcança telas de gestão |
 
@@ -302,7 +295,7 @@ Duas operações não são atômicas por natureza e ficam dentro de uma transaç
 
 ## 6. Regras que ficam na aplicação, não no banco
 
-Quase toda restrição do modelo está declarada no MySQL — são 27. Algumas, porém,
+Quase toda restrição do modelo está declarada no MySQL: são 29. Algumas, porém,
 dependem de **quem está usando o sistema** ou do **estado de outras linhas**, e
 uma restrição declarativa não alcança isso:
 
@@ -312,9 +305,10 @@ uma restrição declarativa não alcança isso:
 | Ninguém rebaixa o próprio perfil de administrador | `UsuarioService` | perderia o acesso à tela que está usando |
 | O último administrador ativo é intocável | `UsuarioService` | o sistema ficaria sem quem gerencie contas |
 | Insumo repetido na mesma ficha é recusado | `FichaTecnicaService` | seriam duas linhas dizendo coisas diferentes |
+| Só uma receita aberta por vez | `ExecucaoReceitaDAO` | depende do estado das outras linhas |
 | Produto com vendas não é excluído | `FichaTecnicaService` | o banco recusaria; o serviço explica antes |
 
-A terceira e a quinta consultam o banco antes de decidir, justamente porque a
+A terceira e as duas últimas consultam o banco antes de decidir, justamente porque a
 resposta depende do estado das outras linhas.
 
 ---
@@ -329,7 +323,8 @@ mvnw.cmd javadoc:javadoc     # Windows
 ./mvnw javadoc:javadoc       # Git Bash / Linux / macOS
 ```
 
-O HTML sai em `desktop/target/reports/apidocs/index.html`, **sem avisos**.
+O HTML sai em `desktop/target/reports/apidocs/index.html`. A cópia publicada fica
+em [`docs/javadoc`](javadoc).
 
 Os comentários explicam **por que** o código é como é, não o que a linha faz — por
 que `log_acesso.usuario_id` aceita nulo, por que registrar uma venda não abate o
@@ -342,30 +337,30 @@ estoque, por que o custo do produto não é uma coluna.
 | Requisito | Onde é atendido |
 |---|---|
 | Sistema desenvolvido em camadas | 5 pacotes, seção 2 |
-| Interface gráfica em Java | JavaFX 21 — `view`, 13 classes, 8 telas |
+| Interface gráfica em Java | JavaFX 21, pacote `view`: 14 classes, com 11 telas |
 | Manipulação de banco de dados | pacote `dao`, JDBC com `PreparedStatement` |
 | Acesso via rede local | `ConfiguracaoBanco` + conta `custocerto@'%'`, seção 4 |
-| Aderente aos requisitos do usuário | autenticação e perfis, estoque, balança, ficha técnica, vendas, indicadores |
+| Aderente aos requisitos do usuário | autenticação e perfis, estoque, balança, receitas, ficha técnica, vendas, indicadores |
 | Aderente aos modelos elaborados | as classes de `model` espelham as tabelas do [modelo de dados](modelo-de-dados.md) |
 | Arquitetura do sistema | este documento |
 | Documentação Javadoc | seção 7 |
 | Modelagem por DER | [modelo-de-dados.md](modelo-de-dados.md) |
-| Banco relacional em MySQL | banco `custo_certo`, 7 tabelas |
-| Restrições de PK, FK e demais | 27 restrições declaradas, conferidas no banco |
-| Mínimo de 5 linhas por tabela | 5, 27, 8, 10, 6, 22 e 12 linhas |
+| Banco relacional em MySQL | banco `custo_certo`, 8 tabelas |
+| Restrições de PK, FK e demais | 29 restrições declaradas, conferidas no banco |
+| Mínimo de 5 linhas por tabela | seção 5 do [modelo de dados](modelo-de-dados.md) |
 
 ---
 
 ## 9. O que ainda não está pronto
 
-- **O firmware não foi gravado no ESP32.** Ele compila para `esp32dev` — RAM
-  14,4%, Flash 62,3% — mas não houve placa disponível para testar. Gravar e testar
-  é a única forma de validar o mDNS, o CORS e a tolerância de estabilidade da
-  leitura, que hoje está em 2 gramas e precisa ser conferida junto com o
-  `SCALE_FACTOR`.
-- **A tela da Balança nunca recebeu leitura real** pelo mesmo motivo. O
-  `BalancaClient` consulta o aparelho a cada 400 ms e trata a ausência de resposta,
-  mas isso só foi exercitado com a balança fora do ar.
-- **Porta 3306 no firewall**, como descrito na seção 4.
-- **Lotes de validade** não são uma entidade, o que impede a baixa por FIFO — ver
+- **Peso digitado.** As telas Balança e Receitas ainda têm o campo de digitação do
+  peso, herdado do protótipo. O peso deve vir sempre da balança.
+- **Insumos contados por unidade** ainda podem ser pesados na tela Balança.
+- **Líquidos** são pesados com a aproximação de 1 kg para 1 L, sem densidade.
+- **API do servidor Java** sem autenticação e sem HTTPS.
+- **Conta `custocerto`** com todos os privilégios no esquema; o ideal é restringi-la a
+  `SELECT`, `INSERT`, `UPDATE` e `DELETE`.
+- **Testes automatizados** não existem; a verificação é manual e pelo
+  `DiagnosticoAmbiente`.
+- **Lotes de validade** não são uma entidade, o que impede a baixa por FIFO. Veja
   a seção 7 do [modelo de dados](modelo-de-dados.md).

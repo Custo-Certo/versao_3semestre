@@ -10,6 +10,8 @@ Tudo na porta **3000** — o firmware e o front não mudam.
 1. **MySQL no ar** com os scripts já executados:
    - `desktop/src/main/resources/sql/01_schema_usuarios.sql`
    - `desktop/src/main/resources/sql/02_schema_insumos.sql`
+   - `desktop/src/main/resources/sql/03_schema_receitas_vendas.sql`
+   - `desktop/src/main/resources/sql/03_schema_receitas.sql`
 2. **Credenciais:** o servidor lê o **mesmo** `desktop/config.properties` do app
    desktop. Se ainda não existe, crie a partir do exemplo e preencha a senha:
    ```bash
@@ -61,8 +63,8 @@ curl http://localhost:3000/ingredientes/historico  # entradas (evolução de pre
 | POST | `/balanca/peso` | ESP32 (envia peso, recebe `tarar`) |
 | GET  | `/balanca/tara` | ESP32 (compat.; firmware atual não usa) |
 | GET  | `/balanca/stream` | Painel (SSE em tempo real) |
-| GET  | `/balanca/peso` | Painel (polling legado) |
-| POST | `/balanca/tara` | Painel (pede tara) |
+| GET  | `/balanca/peso` | App desktop (a cada 400 ms) |
+| POST | `/balanca/tara` | Painel e app desktop (pedem tara) |
 | POST | `/balanca/confirmar` | Painel (confirma pesagem → abate estoque) |
 | GET  | `/ingredientes` | Painel (lista + lotes) |
 | GET  | `/ingredientes/historico` | Painel (evolução de preços) |
@@ -71,6 +73,14 @@ curl http://localhost:3000/ingredientes/historico  # entradas (evolução de pre
 | DELETE | `/ingredientes/{id}` | Painel (remover) |
 | POST | `/ingredientes/{id}/compras` | Painel (nova compra) |
 | POST | `/ingredientes/{id}/retirada` | Painel (retirada manual) |
+| GET  | `/receitas` | Painel (histórico) |
+| GET  | `/receitas/nomes` | Painel (nomes já usados) |
+| GET  | `/receitas/ativa` | Painel (receita aberta) |
+| GET  | `/receitas/{id}` | Painel (detalhe) |
+| POST | `/receitas/iniciar` | Painel (inicia) |
+| POST | `/receitas/{id}/finalizar` | Painel (finaliza e calcula o CMV) |
+| POST | `/receitas/{id}/cancelar` | Painel (cancela e devolve ao estoque) |
+| DELETE | `/receitas/{id}/itens/{movId}` | Painel (desfaz uma pesagem) |
 
 > **Atenção:** não rode o Node (`npm run dev`) e o Java ao mesmo tempo — ambos
 > usam a porta 3000. O servidor da balança agora é o Java.

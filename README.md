@@ -112,6 +112,8 @@ mysql -u root -p < 03_schema_receitas_vendas.sql
 mysql -u root -p < 03_schema_receitas.sql
 ```
 
+No PowerShell o sinal `<` não funciona.
+
 Eles criam as oito tabelas e fazem a carga inicial. A tabela `execucoes_receita`
 começa vazia e é preenchida pelo uso do sistema.
 
@@ -200,11 +202,13 @@ como registro.
 
 | Documento | Para quê |
 |---|---|
-| [Como abrir no Eclipse](docs/como-abrir-no-eclipse.md) | clonar, importar e rodar (para o banco, siga os quatro scripts acima) |
-| [README do app desktop](desktop/README.md) | detalhes da aplicação e roteiro de apresentação (para o banco, siga os quatro scripts acima) |
+| [Como abrir no Eclipse](docs/como-abrir-no-eclipse.md) | clonar, importar e rodar |
+| [README do app desktop](desktop/README.md) | detalhes da aplicação e roteiro de apresentação |
 | [Operação e rede](docs/operacao-rede.md) | subir o servidor, o banco e a balança na rede local |
 | [Servidor Java](servidor-java/README.md) | como rodar o servidor e as rotas |
-| [Arquitetura](docs/arquitetura.md) e [modelo de dados](docs/modelo-de-dados.md) | versões de agosto, anteriores ao servidor Java e à tabela `execucoes_receita` |
+| [Arquitetura](docs/arquitetura.md) | camadas, orientação a objetos e acesso pela rede, entrega de POO |
+| [Modelo de dados](docs/modelo-de-dados.md) | DER, dicionário e restrições, entrega de Banco de Dados |
+| [Javadoc](docs/javadoc) | documentação gerada do código |
 | [Decisões da migração](docs/decisoes-da-migracao.html) | registro histórico do início do semestre |
 
 ---

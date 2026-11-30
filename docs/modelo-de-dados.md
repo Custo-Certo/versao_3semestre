@@ -1,9 +1,9 @@
-# Modelo de dados — Custo Certo
+# Modelo de dados: Custo Certo
 
 Documento de entrega da matéria de **Banco de Dados** (Prof. Marlon).
 
 Reúne o diagrama entidade-relacionamento derivado do cenário, o dicionário das
-sete tabelas, as restrições declaradas em cada uma e a conferência feita no banco
+oito tabelas, as restrições declaradas em cada uma e a conferência feita no banco
 em execução.
 
 Os scripts que criam este modelo são:
@@ -13,9 +13,10 @@ Os scripts que criam este modelo são:
 | [`01_schema_usuarios.sql`](../desktop/src/main/resources/sql/01_schema_usuarios.sql) | `usuarios`, `log_acesso` |
 | [`02_schema_insumos.sql`](../desktop/src/main/resources/sql/02_schema_insumos.sql) | `ingredientes`, `movimentacoes_estoque` |
 | [`03_schema_receitas_vendas.sql`](../desktop/src/main/resources/sql/03_schema_receitas_vendas.sql) | `receitas`, `receita_ingredientes`, `vendas` |
+| [`03_schema_receitas.sql`](../desktop/src/main/resources/sql/03_schema_receitas.sql) | `execucoes_receita` e a coluna `movimentacoes_estoque.execucao_id` |
 
-Execute nesta ordem: o segundo referencia o primeiro, e o terceiro referencia o
-segundo. SGBD: **MySQL 8.4**, todas as tabelas em `InnoDB` com `utf8mb4`.
+Execute nesta ordem. Os dois scripts 03 dependem de 01 e 02, mas não um do outro.
+SGBD: **MySQL 8.4**, todas as tabelas em `InnoDB` com `utf8mb4`.
 
 ---
 
@@ -24,7 +25,7 @@ segundo. SGBD: **MySQL 8.4**, todas as tabelas em `InnoDB` com `utf8mb4`.
 O Custo Certo atende uma cafeteria que não consegue controlar quanto insumo
 consome nem calcular com precisão o **CMV — Custo de Mercadoria Vendida**.
 
-Lendo o cenário, sete fatos precisam ficar guardados:
+Lendo o cenário, estes fatos precisam ficar guardados:
 
 1. **A cafeteria compra insumos.** Café, leite, açúcar, farinha, copos. Cada um
    tem unidade de medida própria, preço, quantidade em estoque e, quase sempre,
@@ -43,8 +44,11 @@ Lendo o cenário, sete fatos precisam ficar guardados:
    acompanha indicadores; administrador cuida das contas.
 7. **É preciso saber quem entrou**, inclusive as tentativas com e-mail que não
    existe.
+8. **Cada preparo pesado precisa ser registrado**, com os ingredientes medidos, as
+   porções e o preço de venda, para apurar o CMV real.
 
-Desses sete fatos saem as sete entidades do modelo.
+Desses fatos saem as oito tabelas do modelo: sete entidades e a tabela associativa
+da ficha técnica.
 
 ---
 
@@ -57,6 +61,7 @@ erDiagram
     receitas     ||--o{ receita_ingredientes  : "é composto por"
     receitas     ||--o{ vendas                : "é vendido em"
     usuarios     ||--o{ log_acesso            : "produz"
+    execucoes_receita |o--o{ movimentacoes_estoque : "consome"
 
     ingredientes {
         INT           id           PK "AUTO_INCREMENT"
@@ -75,11 +80,23 @@ erDiagram
         INT           ingrediente_id FK "NOT NULL"
         ENUM          tipo           "entrada, saida"
         DECIMAL(10_3) quantidade     "CHECK > 0"
-        DECIMAL(10_2) preco_unitario "nulo nas saidas"
+        DECIMAL(10_2) preco_unitario "pago ou do momento da pesagem"
         DATE          validade
         VARCHAR(255)  observacao
         DATE          data
         DATETIME      criado_em
+        INT           execucao_id    FK "nulo permitido"
+    }
+
+    execucoes_receita {
+        INT           id          PK "AUTO_INCREMENT"
+        VARCHAR(120)  nome
+        ENUM          status      "aberta, finalizada, cancelada"
+        INT           porcoes     "nulo ate finalizar"
+        DECIMAL(10_2) preco_venda "nulo ate finalizar"
+        VARCHAR(255)  observacao
+        DATETIME      inicio
+        DATETIME      fim         "nulo enquanto aberta"
     }
 
     receitas {
@@ -146,6 +163,10 @@ deixaria o faturamento daqueles dias sem explicação.
 **`ingredientes` 1:N `movimentacoes_estoque`** — apaga em cascata, porque uma
 movimentação sem insumo não significa nada.
 
+**`execucoes_receita` 1:N `movimentacoes_estoque`**: cada ingrediente pesado em uma
+receita é uma saída que aponta para ela. A chave aceita nulo, porque as entradas e
+as retiradas avulsas não pertencem a nenhuma receita.
+
 **`usuarios` 1:N `log_acesso`** — aqui a chave estrangeira **aceita nulo de
 propósito**, e é o detalhe do modelo que mais rende pergunta: quando alguém digita
 um e-mail que não está cadastrado, não existe usuário a referenciar, mas a
@@ -194,10 +215,12 @@ conviver com números velhos até alguém lembrar de fazê-lo.
 | `ingrediente_id` | `INT` | não | FK → `ingredientes(id)` |
 | `tipo` | `ENUM('entrada','saida')` | não | compra ou consumo |
 | `quantidade` | `DECIMAL(10,3)` | não | sempre positiva |
-| `preco_unitario` | `DECIMAL(10,2)` | **sim** | nulo nas saídas: consumo não tem preço de compra |
+| `preco_unitario` | `DECIMAL(10,2)` | **sim** | nas entradas, o preço pago; nas saídas de receita, o preço no momento da pesagem; nulo nas saídas avulsas |
 | `validade` | `DATE` | sim | validade do lote comprado |
 | `observacao` | `VARCHAR(255)` | sim | texto livre |
 | `data` | `DATE` | não | `DEFAULT (CURRENT_DATE)` |
+| `criado_em` | `DATETIME` | não | preenchido pelo banco |
+| `execucao_id` | `INT` | **sim** | FK → `execucoes_receita(id)`; nulo fora de uma receita |
 
 > Guardar o `preco_unitario` **em cada entrada** é o que permite o gráfico de
 > evolução de preços. O mesmo café comprado em julho a R$ 49,90 e em agosto a
@@ -246,6 +269,22 @@ conviver com números velhos até alguém lembrar de fazê-lo.
 > reescrever o faturamento do mês passado. É a mesma razão pela qual as compras
 > guardam o preço pago.
 
+### `execucoes_receita`: os preparos pesados
+
+| Coluna | Tipo | Nulo | Observação |
+|---|---|---|---|
+| `id` | `INT AUTO_INCREMENT` | não | chave primária |
+| `nome` | `VARCHAR(120)` | não | nome do preparo |
+| `status` | `ENUM('aberta','finalizada','cancelada')` | não | `DEFAULT 'aberta'` |
+| `porcoes` | `INT` | sim | informado ao finalizar |
+| `preco_venda` | `DECIMAL(10,2)` | sim | informado ao finalizar |
+| `observacao` | `VARCHAR(255)` | sim | texto livre |
+| `inicio` | `DATETIME` | não | `DEFAULT CURRENT_TIMESTAMP` |
+| `fim` | `DATETIME` | sim | nulo enquanto a receita está aberta |
+
+> O CMV não é uma coluna: é calculado pelas saídas vinculadas à execução, com o
+> preço gravado em cada pesagem.
+
 ### `usuarios` — as contas de acesso
 
 | Coluna | Tipo | Nulo | Observação |
@@ -278,7 +317,8 @@ conviver com números velhos até alguém lembrar de fazê-lo.
 
 ## 4. Restrições declaradas
 
-Consulta feita no banco em execução, em 31/08/2026. São **27 restrições**:
+Consulta feita em 30/11/2026, em um banco criado pelos quatro scripts. São
+**29 restrições**:
 
 ```sql
 SELECT TABLE_NAME AS tabela, CONSTRAINT_NAME AS restricao, CONSTRAINT_TYPE AS tipo
@@ -289,6 +329,7 @@ SELECT TABLE_NAME AS tabela, CONSTRAINT_NAME AS restricao, CONSTRAINT_TYPE AS ti
 
 | tabela | restrição | tipo |
 |---|---|---|
+| `execucoes_receita` | `PRIMARY` | PRIMARY KEY |
 | `ingredientes` | `ck_ingredientes_preco` | CHECK |
 | `ingredientes` | `ck_ingredientes_qtd` | CHECK |
 | `ingredientes` | `ck_ingredientes_qtd_max` | CHECK |
@@ -297,6 +338,7 @@ SELECT TABLE_NAME AS tabela, CONSTRAINT_NAME AS restricao, CONSTRAINT_TYPE AS ti
 | `log_acesso` | `fk_log_acesso_usuario` | FOREIGN KEY |
 | `log_acesso` | `PRIMARY` | PRIMARY KEY |
 | `movimentacoes_estoque` | `ck_mov_quantidade` | CHECK |
+| `movimentacoes_estoque` | `fk_mov_execucao` | FOREIGN KEY |
 | `movimentacoes_estoque` | `fk_mov_ingrediente` | FOREIGN KEY |
 | `movimentacoes_estoque` | `PRIMARY` | PRIMARY KEY |
 | `receita_ingredientes` | `ck_ri_quantidade` | CHECK |
@@ -325,6 +367,7 @@ Lido de `information_schema.REFERENTIAL_CONSTRAINTS`:
 |---|---|---|---|
 | `log_acesso.usuario_id` | `SET NULL` | `CASCADE` | excluir uma conta não pode apagar a auditoria dela |
 | `movimentacoes_estoque.ingrediente_id` | `CASCADE` | `CASCADE` | movimentação sem insumo não significa nada |
+| `movimentacoes_estoque.execucao_id` | `SET NULL` | `CASCADE` | excluir a execução não apaga a saída do estoque |
 | `receita_ingredientes.receita_id` | `CASCADE` | `CASCADE` | ficha sem produto não significa nada |
 | `receita_ingredientes.ingrediente_id` | `RESTRICT` | `CASCADE` | não deixa furar a ficha de um produto |
 | `vendas.receita_id` | `RESTRICT` | `CASCADE` | não deixa o faturamento ficar órfão |
@@ -341,31 +384,35 @@ coisas que uma restrição declarativa não alcança:
 
 - ninguém inativa a própria conta, nem rebaixa o próprio perfil de administrador;
 - o último administrador ativo não pode ser inativado nem rebaixado;
+- só pode haver uma receita aberta por vez;
 - um produto que já teve vendas não pode ser excluído (o banco recusaria com a
   chave estrangeira, mas o serviço consulta antes para explicar o motivo em vez
   de mostrar erro técnico).
 
-Estão em `UsuarioService` e `FichaTecnicaService`, descritas em
+Estão em `UsuarioService`, `ExecucaoReceitaDAO` e `FichaTecnicaService`, descritas em
 [arquitetura.md](arquitetura.md).
 
 ---
 
 ## 5. Carga inicial
 
-O requisito pede no mínimo 5 linhas por tabela via `INSERT`. Contagem feita no
-banco em execução:
+O requisito pede no mínimo 5 linhas por tabela via `INSERT`. Contagem feita em um
+banco novo, logo após os quatro scripts:
 
 | tabela | linhas | mínimo exigido |
 |---|---|---|
 | `usuarios` | 5 | 5 ✔ |
-| `log_acesso` | 27 | 5 ✔ |
+| `log_acesso` | 6 | 5 ✔ |
 | `ingredientes` | 8 | 5 ✔ |
 | `movimentacoes_estoque` | 10 | 5 ✔ |
 | `receitas` | 6 | 5 ✔ |
 | `receita_ingredientes` | 22 | 5 ✔ |
 | `vendas` | 12 | 5 ✔ |
+| `execucoes_receita` | 0 | 5: carga complementar |
 
-`log_acesso` passou de 5 porque cresce sozinha: cada login deixa o seu registro.
+`execucoes_receita` é criada vazia pelos scripts e preenchida pelo uso do sistema.
+A carga complementar, com cinco linhas, está no Apêndice B do documento do projeto.
+`log_acesso` cresce sozinha: cada login deixa o seu registro.
 
 Todos os `INSERT` usam `INSERT IGNORE` com `id` explícito, então os scripts podem
 ser executados mais de uma vez sem duplicar nada.
@@ -398,34 +445,28 @@ existe para pegar; o quarto mostra uma operação sob controle.
 
 ## 6. Quem lê estas tabelas
 
-As sete tabelas atendem **dois projetos independentes**, em repositórios
-separados, que não dependem um do outro para rodar:
-
-| Tabela | App desktop (Java) | Painel web (Node) |
+| Tabela | App desktop (Java) | Servidor Java e painel |
 |---|---|---|
-| `usuarios` | login e tela de contas | — |
-| `log_acesso` | auditoria do login | — |
-| `ingredientes` | tela de Estoque | rotas `/ingredientes` |
-| `movimentacoes_estoque` | compras, retiradas, gráficos | rotas de compra e retirada |
-| `receitas` | tela de Ficha Técnica | rotas `/receitas` |
-| `receita_ingredientes` | ficha técnica e cálculo de custo | idem |
-| `vendas` | tela de Vendas | rotas `/vendas` |
+| `usuarios` | login e tela de contas | não usa |
+| `log_acesso` | auditoria do login | não usa |
+| `ingredientes` | telas Estoque e Balança | rotas `/ingredientes` |
+| `movimentacoes_estoque` | compras, retiradas, pesagens, gráficos | compra, retirada e pesagem |
+| `receitas` | tela Ficha Técnica | não usa |
+| `receita_ingredientes` | ficha técnica e cálculo de custo | não usa |
+| `vendas` | tela Vendas | não usa |
+| `execucoes_receita` | telas Receitas e Balança | rotas `/receitas` |
 
-O banco é o que os dois compartilham. Foi conferido que os indicadores calculados
-de cada lado dão exatamente o mesmo número para o mesmo período — faturamento
-R$ 1.596,00, custo pela ficha R$ 237,43, margem bruta R$ 1.358,57 e CMV de 14,9%
-nos últimos 90 dias.
-
-As contas do MySQL seguem o princípio do menor privilégio:
+Com a carga inicial, o período de 01/07 a 31/08/2026 dá faturamento de
+R$ 1.596,00, custo pela ficha de R$ 237,43, margem bruta de R$ 1.358,57 e CMV de
+14,9%.
 
 | Conta | Alcance | Privilégios |
 |---|---|---|
-| `root` | só de `localhost` | tudo — usada apenas para rodar os scripts |
-| `custocerto` | de qualquer host | `SELECT, INSERT, UPDATE, DELETE` apenas em `custo_certo` |
+| `root` | administração do MySQL | tudo; usada para rodar os scripts |
+| `custocerto` | de qualquer host da rede | todos, apenas no esquema `custo_certo` |
 
-A aplicação usa **somente** a conta `custocerto`. Ela não tem privilégio de
-`CREATE` nem `DROP`: se um dia alguém conseguisse injetar SQL por uma tela, o
-estrago possível não incluiria derrubar o schema.
+Na rede, a aplicação usa a conta `custocerto`. Restringi-la a `SELECT`, `INSERT`,
+`UPDATE` e `DELETE` está previsto como melhoria.
 
 ---
 
@@ -435,11 +476,11 @@ Registro honesto do que ficou de fora, e por quê:
 
 - **Lotes de validade não são uma entidade.** Hoje a validade é uma coluna em
   `ingredientes` e outra em `movimentacoes_estoque`. Isso sustenta o alerta de
-  vencimento, mas não sustenta bem a baixa por FIFO prometida no README: para
+  vencimento, mas não sustenta a baixa por FIFO: para
   dar baixa no lote mais antigo, seria preciso saber o saldo restante *de cada
   lote*, e não apenas a validade mais próxima.
-- **O custo histórico não é reconstruível.** O custo de um produto é sempre
-  calculado com o preço que o insumo tem *hoje*. Saber quanto um cappuccino
+- **O custo histórico da ficha técnica não é reconstruível.** O custo de um produto é
+  sempre calculado com o preço que o insumo tem *hoje*. Saber quanto um cappuccino
   custava em julho exigiria guardar o preço de cada insumo em cada data.
 - **Não há dado de mão de obra**, então o custo primário — CMV mais folha, que o
   setor acompanha junto — não pode ser calculado.

@@ -178,8 +178,8 @@ mvnw.cmd javadoc:javadoc
 ```
 
 A documentação é gerada em `desktop/target/reports/apidocs/index.html`. A cópia
-em HTML fica em [`docs/javadoc`](docs/javadoc): baixe a pasta e abra o `index.html`
-no navegador.
+em HTML fica em [`docs/javadoc`](docs/javadoc) e pode ser lida em
+<https://custo-certo.github.io/versao_3semestre/javadoc/>.
 
 ---
 
@@ -208,7 +208,7 @@ A tag `v1.0.0` permanece apenas como registro.
 | [Servidor Java](servidor-java/README.md) | como rodar o servidor e as rotas |
 | [Arquitetura](docs/arquitetura.md) | camadas, orientação a objetos e acesso pela rede, entrega de POO |
 | [Modelo de dados](docs/modelo-de-dados.md) | DER, dicionário e restrições, entrega de Banco de Dados |
-| [Javadoc](docs/javadoc) | documentação gerada do código |
+| [Javadoc](https://custo-certo.github.io/versao_3semestre/javadoc/) | documentação gerada do código |
 | [Decisões da migração](docs/decisoes-da-migracao.html) | registro histórico do início do semestre |
 
 ---

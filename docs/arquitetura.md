@@ -324,7 +324,8 @@ mvnw.cmd javadoc:javadoc     # Windows
 ```
 
 O HTML sai em `desktop/target/reports/apidocs/index.html`. A cópia publicada fica
-em [`docs/javadoc`](javadoc).
+em `docs/javadoc` e pode ser lida em
+<https://custo-certo.github.io/versao_3semestre/javadoc/>.
 
 Os comentários explicam **por que** o código é como é, não o que a linha faz — por
 que `log_acesso.usuario_id` aceita nulo, por que registrar uma venda não abate o

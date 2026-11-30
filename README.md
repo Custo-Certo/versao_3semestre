@@ -2,9 +2,9 @@
 
 <img src="./.github/banner.svg" alt="Custo Certo" width="320"/>
 
-### Custo Certo — aplicação desktop
+### Custo Certo
 
-*Sistema de gestão de insumos, custos e margem de uma cafeteria, em Java com JavaFX e MySQL.*
+*Balança inteligente e gestão de insumos, custos e CMV para a cafeteria Let’s Coffee.*
 
 <br/>
 
@@ -17,67 +17,137 @@
 
 ---
 
-## Este repositório é o app desktop
+## O projeto
 
-O Custo Certo é o Projeto Integrador do curso de Análise e Desenvolvimento de
-Sistemas da **FATEC Indaiatuba**, e hoje são **dois projetos independentes**:
+O Custo Certo é o Projeto Integrador do 3º semestre de Análise e Desenvolvimento
+de Sistemas da **FATEC Indaiatuba** (2026). Ele mede o consumo real de insumos em
+uma balança conectada, dá baixa no estoque e calcula o CMV de cada produto.
 
-| Projeto | Repositório | O que é |
+A versão web do 2º semestre fica guardada em
+[`Project_Custo_Certo`](https://github.com/Custo-Certo/Project_Custo_Certo) e não
+é necessária para rodar este projeto.
+
+---
+
+## O que há neste repositório
+
+| Pasta | Conteúdo |
+|---|---|
+| [`desktop/`](desktop) | aplicação desktop em Java 21 e JavaFX, com acesso ao MySQL por JDBC |
+| [`desktop/src/main/resources/sql/`](desktop/src/main/resources/sql) | scripts do banco `custo_certo` |
+| [`servidor-java/`](servidor-java) | servidor em Java (Javalin) que recebe o peso da balança e serve o painel web |
+| [`public/`](public) | painel web servido pelo servidor Java |
+| [`firmware/`](firmware) | firmware do ESP32 com o módulo HX711 (PlatformIO) |
+| [`docs/`](docs) | documentação do projeto |
+
+---
+
+## Arquitetura
+
+```
+  Balança (ESP32 + HX711)
+      |
+      |  POST /balanca/peso, cerca de 10 vezes por segundo
+      v
+  Servidor Java (porta 3000)  <-----  Painel web (navegador)
+      ^
+      |  GET /balanca/peso, a cada 400 ms
+      |  POST /balanca/tara
+      |
+  Aplicação desktop (JavaFX)
+
+  O servidor Java e a aplicação desktop acessam, por JDBC,
+  o mesmo banco MySQL custo_certo (porta 3306).
+```
+
+A balança não conversa diretamente com as estações: ela envia o peso ao servidor
+Java, e a aplicação desktop consulta esse servidor. Como o desktop e o servidor
+usam o mesmo banco, uma receita iniciada no painel aparece no desktop e
+vice-versa. Só a máquina servidora recebe conexões, nas portas 3306 e 3000.
+
+A aplicação desktop tem 60 classes, divididas em camadas:
+
+| Pacote | Classes | Papel |
 |---|---|---|
-| **App desktop** | este aqui | interface Java/JavaFX, acesso ao MySQL por JDBC |
-| **Painel web + firmware** | [`Project_Custo_Certo`](https://github.com/Custo-Certo/Project_Custo_Certo) | servidor Node/Express, painel no navegador e o firmware do ESP32 |
+| `view` | 14 | telas JavaFX, sem SQL |
+| `service` | 12 | regras de negócio, validações e cliente da balança |
+| `dao` | 9 | acesso ao banco, com o SQL das telas e dos serviços |
+| `model` | 17 | entidades do domínio, sem banco nem tela |
+| `util` | 6 | senha, sessão, configuração, versão e diagnóstico |
+| raiz | 2 | `App` e `Launcher` |
 
-Eles **não dependem um do outro para rodar**. O que compartilham são duas coisas
-externas a ambos:
+---
 
-- **o banco `custo_certo`**, no MySQL — as duas interfaces leem e escrevem as
-  mesmas tabelas, então o que um registra o outro enxerga;
-- **a balança**, que é um dispositivo de rede com API própria: cada projeto
-  pergunta o peso diretamente a ela.
+## O que o sistema faz
 
-```
-        ┌──────────────────────────┐
-        │  Balança ESP32 + HX711   │   GET /peso   POST /tara
-        └──────┬───────────┬───────┘
-               │           │
-     ┌─────────┘           └──────────┐
-┌────┴─────────┐            ┌─────────┴────────┐
-│ Desktop Java │            │ Painel web (Node)│
-│ (este repo)  │            │ (outro repo)     │
-└────┬─────────┘            └─────────┬────────┘
-     └──────────┐          ┌──────────┘
-            ┌───┴──────────┴───┐
-            │  MySQL           │
-            │  custo_certo     │
-            └──────────────────┘
-```
-
-Abrir o app desktop **não exige** o servidor Node ligado. Só a balança e o MySQL.
+- **Login e perfis:** Administrador, Gestor e Operador, com senha protegida por
+  PBKDF2, registro das tentativas em `log_acesso` e menu montado pelo perfil.
+- **Dashboard:** faturamento, CMV, margem, perdas, cobertura do estoque e curva ABC.
+- **Balança:** peso em tempo real, tara, retirada avulsa e montagem da receita ao vivo.
+- **Estoque:** insumos, compras, retiradas e alertas de nível baixo e de validade.
+- **Vendas:** registro do faturamento com o preço praticado.
+- **Receitas:** execução de receitas pesadas, com CMV real, estorno e histórico.
+- **Ficha técnica:** produtos do cardápio, com custo pelo preço atual dos insumos.
+- **Margem e desperdício:** engenharia de cardápio e consumo teórico × real, com
+  exportação em CSV.
+- **Evolução de preços:** variação do preço pago em cada compra.
+- **Usuários:** cadastro, edição, redefinição de senha e inativação de contas.
 
 ---
 
 ## Como rodar
 
-Detalhes completos — instalação do MySQL, contas de teste, solução de problemas —
-estão em **[`desktop/README.md`](desktop/README.md)** e em
-**[`docs/como-abrir-no-eclipse.md`](docs/como-abrir-no-eclipse.md)**.
+É preciso ter **JDK 21 ou superior** e **MySQL 8.4**. O Maven, o JavaFX e o driver
+JDBC são baixados automaticamente.
 
-O caminho curto, nesta máquina:
+### 1. Criar o banco
+
+Com o MySQL ligado, no Prompt de Comando ou no Git Bash, a partir da pasta
+`desktop/src/main/resources/sql`, execute os quatro scripts nesta ordem:
 
 ```bash
-# 1. ligar o banco (deixe a janela aberta)
-C:/Users/gabic/MySQL/iniciar-mysql.bat
-
-# 2. abrir o sistema
-cd desktop
-mvnw.cmd javafx:run      # Windows
-./mvnw javafx:run        # Git Bash / Linux / macOS
+mysql -u root -p < 01_schema_usuarios.sql
+mysql -u root -p < 02_schema_insumos.sql
+mysql -u root -p < 03_schema_receitas_vendas.sql
+mysql -u root -p < 03_schema_receitas.sql
 ```
 
-Ou, mais simples, duplo clique em `desktop/abrir-sistema.bat`, que faz as duas
-coisas.
+Eles criam as oito tabelas e fazem a carga inicial. A tabela `execucoes_receita`
+começa vazia e é preenchida pelo uso do sistema.
 
-Contas de teste:
+### 2. Configurar a conexão
+
+Na pasta `desktop`, copie `config.properties.example` para `config.properties` e
+preencha:
+
+```properties
+db.host=localhost
+db.usuario=root
+db.senha=SUA_SENHA_DO_MYSQL
+balanca.url=http://localhost:3000/balanca
+```
+
+Para acessar pela rede local, troque `localhost` pelo IP da máquina servidora e
+use a conta do banco criada para a rede. O `config.properties` não é versionado.
+
+### 3. Abrir o sistema
+
+Na pasta `desktop`:
+
+```bash
+mvnw.cmd javafx:run      # Windows
+./mvnw javafx:run        # Git Bash, Linux ou macOS
+```
+
+Para abrir pelo Eclipse, execute a classe `Launcher`.
+
+### 4. Balança (opcional)
+
+O sistema abre sem ela. Para usá-la, veja
+[`servidor-java/README.md`](servidor-java/README.md) e
+[`docs/operacao-rede.md`](docs/operacao-rede.md).
+
+### Contas de teste
 
 | E-mail | Senha | Perfil |
 |---|---|---|
@@ -87,24 +157,41 @@ Contas de teste:
 
 ---
 
-## O que o sistema faz
+## Executável para Windows
 
-- **Autenticação e perfis** — login com senha protegida por PBKDF2, trilha de
-  auditoria em `log_acesso`, e menu montado pelas permissões do perfil.
-- **Contas de acesso** — cadastro, edição, redefinição de senha e inativação,
-  disponível apenas ao administrador.
-- **Estoque** — cadastro de insumos, compras, retiradas, alertas de nível baixo e
-  de validade.
-- **Balança** — leitura de peso em tempo real, tara e baixa automática no estoque.
-- **Ficha técnica** — o que a cafeteria vende e quanto cada produto custa,
-  recalculado a partir do preço atual dos insumos.
-- **Vendas** — registro do faturamento, sem o qual não existe cálculo de margem.
-- **Indicadores** — CMV real, margem, ticket médio, giro, cobertura em dias e
-  curva ABC.
-- **Margem e desperdício** — engenharia de cardápio e a comparação entre o
-  consumo que as vendas pediam e o que a balança pesou.
-- **Evolução de preços** — cada compra registra o preço pago, o que mostra a
-  variação do custo de aquisição ao longo do tempo.
+O script `desktop/gerar-executavel.bat` gera o `Custo Certo.exe` com o Java
+embutido, em `desktop/target/executavel`. O pacote `Custo-Certo-Windows.zip` não
+leva a configuração de ninguém. O `Custo-Certo-Windows-PRONTO.zip` leva o
+`config.properties` da máquina, com a senha do banco, e **não deve ser publicado**.
+
+---
+
+## Javadoc
+
+Na pasta `desktop`:
+
+```bash
+mvnw.cmd javadoc:javadoc
+```
+
+A documentação é gerada em `desktop/target/reports/apidocs/index.html`. A pasta
+`target` não é versionada, por isso o HTML não está no repositório.
+
+---
+
+## Versões
+
+O projeto segue o versionamento semântico (MAIOR.MENOR.CORREÇÃO).
+
+| Versão | Tipo | Conteúdo |
+|---|---|---|
+| `v2.0.0` | MAJOR | aplicação desktop e servidor em Java, no lugar da versão web |
+| `v2.1.0` | MINOR | exportação da tela Margem e Desperdício em CSV |
+| `v2.1.1` | PATCH | rodapé mostra a versão lida do `pom.xml` |
+
+Depois da `v2.1.1`, e ainda sem tag, a `main` recebeu a receita montada na tela
+Balança e o pacote do executável já configurado. A tag `v1.0.0` permanece apenas
+como registro.
 
 ---
 
@@ -112,11 +199,12 @@ Contas de teste:
 
 | Documento | Para quê |
 |---|---|
-| [Como abrir no Eclipse](docs/como-abrir-no-eclipse.md) | passo a passo para clonar, importar e rodar |
-| [Modelo de dados](docs/modelo-de-dados.md) | o DER, o dicionário das tabelas e as restrições — entrega de Banco de Dados |
-| [Arquitetura do sistema](docs/arquitetura.md) | as camadas, a orientação a objetos e o acesso pela rede — entrega de POO |
-| [Decisões da migração](docs/decisoes-da-migracao.html) | as 8 decisões do semestre, com o que já foi fechado |
-| [README do app](desktop/README.md) | instalação detalhada e roteiro de apresentação |
+| [Como abrir no Eclipse](docs/como-abrir-no-eclipse.md) | clonar, importar e rodar (para o banco, siga os quatro scripts acima) |
+| [README do app desktop](desktop/README.md) | detalhes da aplicação e roteiro de apresentação (para o banco, siga os quatro scripts acima) |
+| [Operação e rede](docs/operacao-rede.md) | subir o servidor, o banco e a balança na rede local |
+| [Servidor Java](servidor-java/README.md) | como rodar o servidor e as rotas |
+| [Arquitetura](docs/arquitetura.md) e [modelo de dados](docs/modelo-de-dados.md) | versões de agosto, anteriores ao servidor Java e à tabela `execucoes_receita` |
+| [Decisões da migração](docs/decisoes-da-migracao.html) | registro histórico do início do semestre |
 
 ---
 
@@ -128,11 +216,11 @@ Projeto desenvolvido por estudantes da **FATEC Indaiatuba**:
 
 | Integrantes |
 |:---|
-| Gabriel Marchezoni |
-| Gustavo Kauhan |
-| Lucas Strinta |
-| Vinicius Sterza |
-| Warley Alves |
+| Gabriel Costa Marchezoni |
+| Gustavo Kauhan Costa e Silva |
+| Lucas Tsai Strinta |
+| Vinícius Sterza de Castro |
+| Warley Alves de Almeida |
 
 </div>
 

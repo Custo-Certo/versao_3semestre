@@ -73,19 +73,20 @@ Inicie o MySQL desta máquina, ou confirme que o da máquina servidora está no 
 
 ### 2. Criar o banco (só na primeira vez, ou em outra máquina)
 
-Execute os quatro scripts **nesta ordem**, pelo Prompt de Comando ou pelo Git Bash
+Execute os cinco scripts **nesta ordem**, pelo Prompt de Comando ou pelo Git Bash
 (no PowerShell o sinal `<` não funciona):
 
 ```bash
-mysql -u root -p < src/main/resources/sql/01_schema_usuarios.sql
-mysql -u root -p < src/main/resources/sql/02_schema_insumos.sql
-mysql -u root -p < src/main/resources/sql/03_schema_receitas_vendas.sql
-mysql -u root -p < src/main/resources/sql/03_schema_receitas.sql
+mysql -u root -p --default-character-set=utf8mb4 < src/main/resources/sql/01_schema_usuarios.sql
+mysql -u root -p --default-character-set=utf8mb4 < src/main/resources/sql/02_schema_insumos.sql
+mysql -u root -p --default-character-set=utf8mb4 < src/main/resources/sql/03_schema_receitas_vendas.sql
+mysql -u root -p --default-character-set=utf8mb4 < src/main/resources/sql/03_schema_receitas.sql
+mysql -u root -p --default-character-set=utf8mb4 < src/main/resources/sql/04_carga_execucoes_receita.sql
 ```
 
 Eles criam as oito tabelas e carregam os dados iniciais. Podem ser executados mais
-de uma vez sem duplicar nada, porque usam `INSERT IGNORE` com `id` explícito. A
-tabela `execucoes_receita` começa vazia.
+de uma vez sem duplicar nada, porque usam `INSERT IGNORE` com `id` explícito. O
+script 04 é para um banco novo: não o execute em um banco já em uso.
 
 ### 3. Apontar para o servidor certo
 
@@ -124,9 +125,9 @@ mvnw.cmd javafx:run     # Windows
 ./mvnw javafx:run       # Git Bash / Linux / macOS
 ```
 
-No Windows, o `abrir-sistema.bat` também abre o sistema. Se o MySQL estiver
-desligado, ele só consegue ligá-lo onde existir o caminho gravado no arquivo; nas
-outras máquinas, ligue o MySQL antes.
+No Windows, o `abrir-sistema.bat` também abre o sistema. Ele liga o MySQL se achar
+`%USERPROFILE%\MySQL\iniciar-mysql.bat` ou o arquivo indicado na variável
+`CUSTOCERTO_MYSQL`. Sem eles, avisa e abre o sistema mesmo assim.
 
 ### Executável para Windows
 
@@ -223,10 +224,9 @@ Oito tabelas em InnoDB e utf8mb4, com **29 restrições** declaradas:
 | `receitas` | o que a cafeteria vende | 6 |
 | `receita_ingredientes` | ficha técnica (N:M) | 22 |
 | `vendas` | faturamento | 12 |
-| `execucoes_receita` | receitas pesadas na balança | 0 |
+| `execucoes_receita` | receitas pesadas na balança | 5 |
 
-`execucoes_receita` é preenchida pelo uso do sistema; a carga complementar de cinco
-linhas está no Apêndice B do documento do projeto. O DER, o dicionário de
+Todas com o mínimo de 5 linhas exigido pela matéria. O DER, o dicionário de
 dados e a lista completa de restrições estão em
 [`docs/modelo-de-dados.md`](../docs/modelo-de-dados.md).
 

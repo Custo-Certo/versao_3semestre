@@ -59,7 +59,7 @@ A janela deve mostrar:
 
 ```
 Projects:
-  [x] /pom.xml   br.com.custocerto:custo-certo-desktop:2.1.1:jar
+  [x] /pom.xml   br.com.custocerto:custo-certo-desktop:2.2.0:jar
 ```
 
 ## 7. Esperar o m2e baixar as dependências
@@ -75,14 +75,15 @@ cd desktop
 copy config.properties.example config.properties
 ```
 
-Preencha com os dados do seu MySQL. Depois rode os quatro scripts de
+Preencha com os dados do seu MySQL. Depois rode os cinco scripts de
 `src/main/resources/sql/`, **na ordem**:
 
 ```bash
-mysql -u root -p < src/main/resources/sql/01_schema_usuarios.sql
-mysql -u root -p < src/main/resources/sql/02_schema_insumos.sql
-mysql -u root -p < src/main/resources/sql/03_schema_receitas_vendas.sql
-mysql -u root -p < src/main/resources/sql/03_schema_receitas.sql
+mysql -u root -p --default-character-set=utf8mb4 < src/main/resources/sql/01_schema_usuarios.sql
+mysql -u root -p --default-character-set=utf8mb4 < src/main/resources/sql/02_schema_insumos.sql
+mysql -u root -p --default-character-set=utf8mb4 < src/main/resources/sql/03_schema_receitas_vendas.sql
+mysql -u root -p --default-character-set=utf8mb4 < src/main/resources/sql/03_schema_receitas.sql
+mysql -u root -p --default-character-set=utf8mb4 < src/main/resources/sql/04_carga_execucoes_receita.sql
 ```
 
 No PowerShell o sinal `<` não funciona: use o Prompt de Comando ou o Git Bash.

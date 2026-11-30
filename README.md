@@ -103,19 +103,20 @@ JDBC são baixados automaticamente.
 ### 1. Criar o banco
 
 Com o MySQL ligado, no Prompt de Comando ou no Git Bash, a partir da pasta
-`desktop/src/main/resources/sql`, execute os quatro scripts nesta ordem:
+`desktop/src/main/resources/sql`, execute os cinco scripts nesta ordem:
 
 ```bash
-mysql -u root -p < 01_schema_usuarios.sql
-mysql -u root -p < 02_schema_insumos.sql
-mysql -u root -p < 03_schema_receitas_vendas.sql
-mysql -u root -p < 03_schema_receitas.sql
+mysql -u root -p --default-character-set=utf8mb4 < 01_schema_usuarios.sql
+mysql -u root -p --default-character-set=utf8mb4 < 02_schema_insumos.sql
+mysql -u root -p --default-character-set=utf8mb4 < 03_schema_receitas_vendas.sql
+mysql -u root -p --default-character-set=utf8mb4 < 03_schema_receitas.sql
+mysql -u root -p --default-character-set=utf8mb4 < 04_carga_execucoes_receita.sql
 ```
 
 No PowerShell o sinal `<` não funciona.
 
-Eles criam as oito tabelas e fazem a carga inicial. A tabela `execucoes_receita`
-começa vazia e é preenchida pelo uso do sistema.
+Eles criam as oito tabelas e fazem a carga inicial, com no mínimo cinco linhas em
+cada uma. O script 04 é para um banco novo: não o execute em um banco já em uso.
 
 ### 2. Configurar a conexão
 

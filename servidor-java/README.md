@@ -12,6 +12,7 @@ Tudo na porta **3000** — o firmware e o front não mudam.
    - `desktop/src/main/resources/sql/02_schema_insumos.sql`
    - `desktop/src/main/resources/sql/03_schema_receitas_vendas.sql`
    - `desktop/src/main/resources/sql/03_schema_receitas.sql`
+   - `desktop/src/main/resources/sql/04_carga_execucoes_receita.sql` (só em banco novo)
 2. **Credenciais:** o servidor lê o **mesmo** `desktop/config.properties` do app
    desktop. Se ainda não existe, crie a partir do exemplo e preencha a senha:
    ```bash

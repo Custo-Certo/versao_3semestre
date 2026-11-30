@@ -14,9 +14,10 @@ Os scripts que criam este modelo são:
 | [`02_schema_insumos.sql`](../desktop/src/main/resources/sql/02_schema_insumos.sql) | `ingredientes`, `movimentacoes_estoque` |
 | [`03_schema_receitas_vendas.sql`](../desktop/src/main/resources/sql/03_schema_receitas_vendas.sql) | `receitas`, `receita_ingredientes`, `vendas` |
 | [`03_schema_receitas.sql`](../desktop/src/main/resources/sql/03_schema_receitas.sql) | `execucoes_receita` e a coluna `movimentacoes_estoque.execucao_id` |
+| [`04_carga_execucoes_receita.sql`](../desktop/src/main/resources/sql/04_carga_execucoes_receita.sql) | carga de `execucoes_receita` (só em banco novo) |
 
-Execute nesta ordem. Os dois scripts 03 dependem de 01 e 02, mas não um do outro.
-SGBD: **MySQL 8.4**, todas as tabelas em `InnoDB` com `utf8mb4`.
+Execute nesta ordem. Os dois scripts 03 dependem de 01 e 02, mas não um do outro, e o 04
+vem por último. SGBD: **MySQL 8.4**, todas as tabelas em `InnoDB` com `utf8mb4`.
 
 ---
 
@@ -317,7 +318,7 @@ conviver com números velhos até alguém lembrar de fazê-lo.
 
 ## 4. Restrições declaradas
 
-Consulta feita em 30/11/2026, em um banco criado pelos quatro scripts. São
+Consulta feita em 30/11/2026, em um banco criado por estes scripts. São
 **29 restrições**:
 
 ```sql
@@ -397,7 +398,7 @@ Estão em `UsuarioService`, `ExecucaoReceitaDAO` e `FichaTecnicaService`, descri
 ## 5. Carga inicial
 
 O requisito pede no mínimo 5 linhas por tabela via `INSERT`. Contagem feita em um
-banco novo, logo após os quatro scripts:
+banco novo, logo após os cinco scripts:
 
 | tabela | linhas | mínimo exigido |
 |---|---|---|
@@ -408,10 +409,8 @@ banco novo, logo após os quatro scripts:
 | `receitas` | 6 | 5 ✔ |
 | `receita_ingredientes` | 22 | 5 ✔ |
 | `vendas` | 12 | 5 ✔ |
-| `execucoes_receita` | 0 | 5: carga complementar |
+| `execucoes_receita` | 5 | 5 ✔ |
 
-`execucoes_receita` é criada vazia pelos scripts e preenchida pelo uso do sistema.
-A carga complementar, com cinco linhas, está no Apêndice B do documento do projeto.
 `log_acesso` cresce sozinha: cada login deixa o seu registro.
 
 Todos os `INSERT` usam `INSERT IGNORE` com `id` explícito, então os scripts podem

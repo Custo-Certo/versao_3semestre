@@ -174,8 +174,9 @@ Na pasta `desktop`:
 mvnw.cmd javadoc:javadoc
 ```
 
-A documentação é gerada em `desktop/target/reports/apidocs/index.html`. A pasta
-`target` não é versionada, por isso o HTML não está no repositório.
+A documentação é gerada em `desktop/target/reports/apidocs/index.html`. A cópia
+em HTML fica em [`docs/javadoc`](docs/javadoc): baixe a pasta e abra o `index.html`
+no navegador.
 
 ---
 
